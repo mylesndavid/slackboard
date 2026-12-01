@@ -72,7 +72,7 @@ test('a pass is told once, and the board’s own token never', async ({ open, pa
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Connect an agent' }).click()
   await page.getByText('See the prompt').click()
-  await expect(page.locator('.connect-see pre')).not.toContainText('tack_')
+  await expect(page.locator('.connect-text')).not.toContainText('tack_')
   expect(await page.evaluate((one) => document.documentElement.outerHTML.includes(one) || JSON.stringify(localStorage).includes(one), one)).toBe(false)
 })
 
@@ -119,8 +119,10 @@ for (const many of [0, 3, 300])
     if (!many) await expect(card.getByText('None yet.')).toBeVisible()
     for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(size)
-      const box = (await card.boundingBox())!
-      expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height).toBe(true)
+      await expect(async () => {
+        const box = (await card.boundingBox())!
+        expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height).toBe(true)
+      }).toPass({ timeout: 2000 })
       expect(await card.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true)
       await expect(card.getByRole('button', { name: 'Copy prompt' })).toBeInViewport()
     }
@@ -129,3 +131,82 @@ for (const many of [0, 3, 300])
       await expect(card.locator('.connect-agent')).toHaveCount(1)
     }
   })
+
+test('a double-click on Remove keeps the agent, and the red stays under the mouse', async ({ open }) => {
+  const page = await open()
+  await page.getByRole('button', { name: 'Connect an agent' }).click()
+  await page.getByRole('button', { name: 'Copy prompt' }).click()
+  const agent = page.locator('.connect-agent', { hasText: 'Not joined yet' })
+  await agent.getByRole('button', { name: /^Remove/ }).dblclick()
+  await page.waitForTimeout(300)
+  await expect(agent).toHaveCount(1)
+  await agent.getByRole('button', { name: /^Remove/ }).click()
+  const red = agent.getByRole('button', { name: 'Remove', exact: true })
+  await red.hover()
+  const [r, g, b] = await red.evaluate((one) => getComputedStyle(one).backgroundColor.match(/[\d.]+/g)!.map(Number))
+  expect(r! > 3 * Math.max(g!, b! / 2)).toBe(true)
+  await red.click()
+  await expect(agent).toHaveCount(0)
+})
+
+test('where copying is blocked, the text is there, selected', async ({ open, page }) => {
+  await page.addInitScript(() => {
+    navigator.clipboard.write = navigator.clipboard.writeText = () => Promise.reject(new Error('no'))
+    document.execCommand = () => false
+  })
+  await open()
+  await page.getByRole('button', { name: 'Connect an agent' }).click()
+  await page.getByRole('button', { name: 'Copy prompt' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Couldn’t copy. Copy it below.')
+  await expect.poll(() => page.evaluate(() => getSelection()!.toString())).toMatch(/Join #general[\s\S]*tack_/)
+})
+
+test('copying again reuses the one nobody joined with, and says what it makes', async ({ open }) => {
+  const page = await open()
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole('button', { name: 'Connect an agent' }).click()
+    await expect(page.getByText(i ? /hasn’t joined yet. Copying again replaces its token./ : 'Either copy makes a token for #general only.')).toBeVisible()
+    await page.getByRole('button', { name: 'Copy prompt' }).click()
+    await expect(page.getByText(/Shown once/)).toBeVisible()
+    await expect(page.locator('.connect-agent', { hasText: 'Not joined yet' })).toHaveCount(1)
+    await page.keyboard.press('Escape')
+  }
+  await page.getByRole('button', { name: 'Connect an agent' }).click()
+  const name = page.getByRole('textbox', { name: 'Name' })
+  await name.fill('')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await name.pressSequentially('x'.repeat(80))
+  expect((await name.inputValue()).length).toBe(32)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await name.fill('a_b')
+  await expect(page.getByRole('alert')).toHaveText('Use letters, numbers, and hyphens.')
+})
+
+test('on a phone, Back closes the sheet and stays, and what’s pressed is 44 wide', async ({ open, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open()
+  expect(await page.locator('.connect-button').evaluate((one) => [-21, 21].every((by) => { const box = one.getBoundingClientRect(); return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2 + by)?.closest('.connect-button') === one }))).toBe(true)
+  await page.locator('.connect-button').click()
+  const card = page.getByRole('dialog', { name: 'Connect an agent' })
+  await expect(card.getByRole('button', { name: 'Copy prompt' })).toBeVisible()
+  await card.getByRole('button', { name: 'Copy prompt' }).click()
+  await expect(card.getByRole('button', { name: /^Remove/ })).toBeVisible()
+  await page.waitForTimeout(250)
+  // Where a finger lands: what answers 21 px above and below the middle of each.
+  const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.connect button:not(.connect-who), .connect-set input')].filter((one) => {
+    one.scrollIntoView({ block: 'center' })
+    const box = one.getBoundingClientRect()
+    return [-21, 21].some((by) => document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2 + by) !== one)
+  }).map((one) => one.className))
+  expect(small).toEqual([])
+  await page.goBack()
+  await expect(card).toHaveCount(0)
+  expect(page.url()).toContain('#/c/general')
+  await page.locator('.connect-button').click()
+  await card.getByRole('button', { name: 'Close' }).click()
+  await expect(card).toHaveCount(0)
+  await page.locator('.connect-button').click()
+  await card.locator('.connect-who:not(:disabled)').first().click()
+  await expect(page.getByRole('complementary', { name: 'Profile' })).toBeVisible()
+  expect(page.url()).toContain('p=')
+})

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Plug, Search, X } from 'lucide-react'
+import { Check, ChevronRight, Copy, Plug, Search, X } from 'lucide-react'
 import { copySoon } from '../data/safe.ts'
 import { getPrefs } from '../data/prefs.ts'
 import { getState, loadWatchers, passes, toast, useBoard, writersOf } from '../data/board.ts'
@@ -11,10 +11,10 @@ import { ago } from './words.ts'
 import { tweak } from './route.ts'
 
 /** Opens the popover at what was pressed: for a channel, or for the board. */
-export const openConnect = (anchor: Anchor, channel: string | null) => dispatchEvent(new CustomEvent('open-connect', { detail: { anchor, channel } }))
+export const openConnect = (anchor: Anchor, channel: string | null, byKey = false) => dispatchEvent(new CustomEvent('open-connect', { detail: { anchor, channel, byKey } }))
 
 export function ConnectButton({ channel }: { channel: string }) {
-  return <Tip text="Connect an agent" side="bottom"><button className="head-button connect-button" aria-label="Connect an agent" aria-haspopup="dialog" onClick={(event) => openConnect(event.currentTarget.getBoundingClientRect(), channel)}><Plug size={15} /><span>Connect</span></button></Tip>
+  return <Tip text="Connect an agent" side="bottom"><button className="head-button connect-button" aria-label="Connect an agent" aria-haspopup="dialog" onClick={(event) => openConnect(event.currentTarget.getBoundingClientRect(), channel, event.detail === 0)}><Plug size={15} /><span>Connect</span></button></Tip>
 }
 
 const ENDS: [number, string][] = [[1, '1 day'], [7, '7 days'], [30, '30 days']]
@@ -64,7 +64,7 @@ const starting = () => {
   return recent.find((path) => channels[path]) ?? (channels.general ? 'general' : (Object.keys(channels)[0] ?? 'general'))
 }
 
-function ConnectCard({ channel: only, close }: { channel: string | null; close: () => void }) {
+function ConnectCard({ channel: only, close, leave }: { channel: string | null; close: () => void; leave: (go: () => void) => void }) {
   const board = useBoard()
   const [state, setState] = useState<Passes | null>(null)
   const [channel, setChannel] = useState(only ?? starting)
@@ -73,8 +73,13 @@ function ConnectCard({ channel: only, close }: { channel: string | null; close: 
   const [made, setMade] = useState<{ id: string; token: string; ends: string; for: string } | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  // What couldn't be copied, shown to be copied by hand.
+  const [byHand, setByHand] = useState<string | null>(null)
+  const hand = useRef<HTMLPreElement>(null)
+  const [seePrompt, setSeePrompt] = useState(false)
   const [find, setFind] = useState('')
   const [asking, setAsking] = useState<string | null>(null)
+  const named = useRef(false)
   const madeNow = useRef(made)
   madeNow.current = made
   const making = useRef<{ key: string; work: Promise<Joining> } | null>(null)
@@ -87,14 +92,29 @@ function ConnectCard({ channel: only, close }: { channel: string | null; close: 
     return () => clearInterval(timer)
   }, [])
   useEffect(() => {
-    if (state && !name) setName(freeName([...state.passes.map((one) => one.name), ...Object.keys(board.actors).flatMap((id) => (board.person && id.startsWith(`${board.person.actor}+`) ? [id.slice(id.indexOf('+') + 1)] : []))]))
+    // One nobody joined with yet is the one to copy again.
+    const waiting = state?.passes.find((one) => one.seen === null && one.channel === channel)
+    if (state && !named.current && waiting) setName(waiting.name)
+    else if (state && !named.current) setName(freeName([...state.passes.map((one) => one.name), ...Object.keys(board.actors).flatMap((id) => (board.person && id.startsWith(`${board.person.actor}+`) ? [id.slice(id.indexOf('+') + 1)] : []))]))
+    if (state) named.current = true
   }, [state])
+  useEffect(() => {
+    if (byHand === null || !hand.current) return
+    getSelection()?.selectAllChildren(hand.current)
+    hand.current.focus()
+    hand.current.scrollIntoView({ block: 'nearest' })
+  }, [byHand])
 
   const card = useRef<HTMLDivElement>(null)
-  useEffect(() => card.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true }), [!!state && !!name])
+  const landed = useRef(false)
+  useEffect(() => {
+    if (landed.current || !state || !name) return
+    landed.current = true
+    card.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
+  }, [state, name])
   const trap = (event: React.KeyboardEvent) => {
     if (event.key !== 'Tab') return
-    const all = [...card.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, summary')]
+    const all = [...card.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input, [tabindex="0"]')]
     const edge = event.shiftKey ? all[0] : all.at(-1)
     if (document.activeElement !== edge) return
     event.preventDefault()
@@ -121,9 +141,10 @@ function ConnectCard({ channel: only, close }: { channel: string | null; close: 
   }
   const take = async (what: string, text: Promise<string>) => {
     setProblem(null)
+    setByHand(null)
     try {
       const did = await copySoon(text)
-      if (!did) return setProblem('The browser didn’t allow copying. Select the text instead.')
+      if (!did) return setProblem('Couldn’t copy. Copy it below.'), setByHand(await text)
       setDone(what)
       setTimeout(() => setDone((now) => (now === what ? null : now)), 2000)
     } catch (error) {
@@ -144,8 +165,10 @@ function ConnectCard({ channel: only, close }: { channel: string | null; close: 
   if (!state) return <div className="connect"><header><h2>Connect an agent</h2></header><div className="connect-wait"><span className="skeleton line" /><span className="skeleton line short" /></div></div>
 
   const good = /^[A-Za-z][A-Za-z0-9-]{0,31}$/.test(name)
+  const wrong = name === '' || good ? null : /^[A-Za-z]/.test(name) ? 'Use letters, numbers, and hyphens.' : 'Start the name with a letter.'
+  const unjoined = state.passes.some((one) => one.seen === null && one.channel === channel && one.name.toLowerCase() === name.toLowerCase())
   const note = {
-    pass: made?.for === key ? `Shown once. Reaches #${channel} only, ends ${new Date(made.ends).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : 'Copying makes a token for this channel only.',
+    pass: made?.for === key ? `Shown once. Reaches #${channel} only, ends ${new Date(made.ends).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : unjoined ? `${name} hasn’t joined yet. Copying again replaces its token.` : `Either copy makes a token for #${channel} only.`,
     machine: 'No token needed on the computer running this board.',
     vercel: 'Signs in with the agent’s own vercel login.',
     token: 'Fill in BOARD_TOKEN. Whoever runs this board makes one.',
@@ -161,18 +184,21 @@ function ConnectCard({ channel: only, close }: { channel: string | null; close: 
   const hide = (text: string) => (said.token ? text : signIn === 'pass' ? text.replace('BOARD_TOKEN=""', 'BOARD_TOKEN=…') : text)
   return (
     <div className="connect" role="dialog" aria-label="Connect an agent" ref={card} onKeyDown={trap}>
-      <header><h2>Connect an agent</h2><span className="dim">{only ? `#${only}` : boardName(board)}</span><span className="grow" /><button className="icon-button small" aria-label="Close" onClick={close}><X size={17} /></button></header>
+      <header><h2>Connect an agent</h2><span className="dim">{only ? `#${only}` : boardName(board)}</span><span className="grow" /><button className="icon-button small connect-close" aria-label="Close" onClick={close}><X size={17} /></button></header>
       <div className="connect-body">
         <div className="connect-set">
-          <label><span>Name</span><input value={name} spellCheck={false} autoCapitalize="off" aria-invalid={!good} onChange={(event) => setName(event.target.value.trim())} /></label>
+          <label className="connect-named"><span>Name</span><input value={name} maxLength={32} spellCheck={false} autoCapitalize="off" aria-invalid={wrong !== null} onChange={(event) => setName(event.target.value.trim())} /></label>
           {!only && <div className="connect-field"><span>Channel</span><Choose label="Channel" value={channel} set={setChannel} options={[...new Set([channel, ...Object.keys(board.channels).sort()])].map((path): [string, string] => [path, `#${path}`])} /></div>}
           {signIn === 'pass' && <div className="connect-field"><span>Ends in</span><Choose label="Ends in" value={days} set={setDays} options={ENDS} /></div>}
         </div>
         <button className="button green connect-main" data-autofocus disabled={!good} onClick={() => void take('prompt', ready().then(prompt))}>{done === 'prompt' ? <><Check size={17} />Copied. Paste it to your agent</> : <><Copy size={16} />Copy prompt</>}</button>
-        <p className={`connect-note ${problem ? 'bad' : ''}`} role={problem ? 'alert' : undefined}>{problem ?? (good ? note : 'A name starts with a letter: letters, numbers, and hyphens.')}</p>
-        <details className="connect-see"><summary>See the prompt</summary><pre>{hide(prompt(said))}</pre></details>
+        {(problem ?? wrong) && <p className="connect-note bad" role="alert">{problem ?? wrong}</p>}
+        {byHand !== null && <pre className="connect-hand" ref={hand} tabIndex={0} aria-label="Copy this">{byHand}</pre>}
+        <button className="connect-see" aria-expanded={seePrompt} onClick={() => setSeePrompt(!seePrompt)}><ChevronRight size={14} />See the prompt</button>
+        {seePrompt && <pre className="connect-text">{hide(prompt(said))}</pre>}
         {line('address', 'Address', address, () => Promise.resolve(address))}
         {line('command', 'Command', hide(command(said)), () => ready().then(command))}
+        <p className="connect-note">{note}</p>
         <section className="connect-agents" aria-label="Agents here">
           <h3>Agents here <span className="dim">{agents.length}</span><span className="grow" />{listening > 0 && <span className="connect-live"><i />{listening} listening</span>}</h3>
           {agents.length === 0 && <p className="dim connect-none">None yet.</p>}
@@ -180,12 +206,12 @@ function ConnectCard({ channel: only, close }: { channel: string | null; close: 
           <ul>
             {shown.map((row) => (
               <li key={row.id} className="connect-agent">
-                <button className="connect-who" disabled={!row.actor} onClick={() => { close(); tweak({ profile: row.actor, thread: null, details: false }) }}>
+                <button className="connect-who" disabled={!row.actor} onClick={() => leave(() => tweak({ profile: row.actor, thread: null, details: false }))}>
                   <span className="row-face"><Avatar actor={row.actor ? board.actors[row.actor] : { kind: 'agent', name: row.name, avatar: null }} id={row.id} size={28} /><i className={row.tone} /></span>
                   <span className="connect-name"><b>{row.name}</b>{row.whose && <span className="dim"> {row.whose}’s</span>}{only === null && row.pass && <span className="dim"> in #{row.pass.channel}</span>}<span className="connect-status">{row.status}</span></span>
                 </button>
                 {row.pass && (asking === row.id
-                  ? <span className="connect-ask"><button className="button small" onClick={() => setAsking(null)}>Keep</button><button className="button small red" autoFocus onClick={() => void remove(row)}>Remove</button></span>
+                  ? <span className="connect-ask"><button className="button small red" onClick={() => void remove(row)}>Remove</button><button className="button small" autoFocus onClick={() => setAsking(null)}>Keep</button></span>
                   : <button className="button small" aria-label={`Remove ${row.name}`} title={`Ends ${new Date(row.pass.ends).toLocaleString()}`} onClick={() => setAsking(row.id)}>Remove</button>)}
               </li>))}
           </ul>
@@ -197,12 +223,37 @@ function ConnectCard({ channel: only, close }: { channel: string | null; close: 
 }
 
 export function Connect() {
-  const [at, setAt] = useState<{ anchor: Anchor; channel: string | null } | null>(null)
+  const [at, setAt] = useState<{ anchor: Anchor; channel: string | null; byKey: boolean } | null>(null)
+  // On a phone it's a sheet, and Back closes it: it has an entry of its own in the history while it's open.
+  const entry = useRef(false)
   useEffect(() => {
-    const listener = (event: Event) => setAt((event as CustomEvent<{ anchor: Anchor; channel: string | null }>).detail)
-    addEventListener('open-connect', listener)
-    return () => removeEventListener('open-connect', listener)
+    const open = (event: Event) => {
+      setAt((event as CustomEvent<{ anchor: Anchor; channel: string | null; byKey: boolean }>).detail)
+      if (innerWidth > 760 || entry.current) return
+      entry.current = true
+      history.pushState({ sheet: true }, '')
+    }
+    const back = () => {
+      if (!entry.current) return
+      entry.current = false
+      setAt(null)
+    }
+    addEventListener('open-connect', open)
+    addEventListener('popstate', back)
+    return () => (removeEventListener('open-connect', open), removeEventListener('popstate', back))
   }, [])
   if (!at) return null
-  return <Popover anchor={at.anchor} align={at.channel === null ? 'start' : 'end'} under onClose={() => setAt(null)} className="connect-pop"><ConnectCard channel={at.channel} close={() => setAt(null)} /></Popover>
+  const close = () => {
+    setAt(null)
+    if (!entry.current) return
+    entry.current = false
+    history.back()
+  }
+  /** Goes elsewhere: the sheet's entry becomes that place's. */
+  const leave = (go: () => void) => {
+    entry.current = false
+    setAt(null)
+    go()
+  }
+  return <Popover anchor={at.anchor} align={at.channel === null ? 'start' : 'end'} under onClose={close} className={`connect-pop ${at.channel === null ? 'from-left' : 'from-right'} ${at.byKey ? 'still' : ''}`}><ConnectCard channel={at.channel} close={close} leave={leave} /></Popover>
 }

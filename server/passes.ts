@@ -30,6 +30,9 @@ export class Passes {
     if (typeof days !== 'number' || !DAYS.includes(days)) return { problem: 'Pick when it ends.' }
     const before = typeof input.instead === 'string' ? this.get(input.instead) : undefined
     if (before && before.seen === null) this.remove(before.id)
+    // One by this name that nobody joined with gives way: its token can't be told again.
+    const unused = [...this.#byHash.values()].find((one) => one.name.toLowerCase() === name.toLowerCase() && one.channel === channel && one.seen === null)
+    if (unused) this.remove(unused.id)
     if (this.list().some((one) => one.name.toLowerCase() === name.toLowerCase())) return { problem: `${name} has a pass already. Remove it, or pick another name.` }
     if (this.#byHash.size >= MOST) return { problem: 'Too many passes. Remove some first.' }
     const token = `tack_${randomBytes(32).toString('base64url')}`
