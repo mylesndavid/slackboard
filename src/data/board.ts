@@ -1,5 +1,6 @@
 // The page's data: one client on the board, and every read and write the page makes through it.
 // Adapted from the inspector in vercel/board (src/inspect/app/board.ts), Copyright Vercel, Inc., Apache-2.0.
+import { randomId } from './safe.ts'
 import { useSyncExternalStore } from 'react'
 import type { Attachment, BoardEventView, Me, MessageView } from '@vercel/board'
 import { listing } from '../vendor/listing.ts'
@@ -205,7 +206,7 @@ const outgoing = new Map<string, File[]>()
 export type Post = { channel: string; re: string | null; text: string; files?: File[]; later?: string; task?: store.Pending['task']; labels?: Record<string, string> }
 
 /** Shows a post at once; the board's answer, or the feed, replaces it. The same key never posts twice, so a retry is safe. */
-export async function send(post: Post, key: string = crypto.randomUUID()): Promise<boolean> {
+export async function send(post: Post, key: string = randomId()): Promise<boolean> {
   const files = post.files ?? outgoing.get(key) ?? []
   outgoing.set(key, files)
   const pending: store.Pending = {
@@ -247,7 +248,7 @@ export const discard = (key: string) => {
 }
 
 async function change(id: string, op: store.Op, run: () => Promise<unknown>) {
-  const opId = crypto.randomUUID()
+  const opId = randomId()
   set((s) => store.addOp(s, id, opId, op))
   try {
     await run()

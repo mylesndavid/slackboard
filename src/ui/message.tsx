@@ -1,3 +1,4 @@
+import { copy } from '../data/safe.ts'
 import { memo, useEffect, useState } from 'react'
 import { Bookmark, BookmarkCheck, CircleAlert, Copy, Download, FileText, Link2, ListTodo, MessageCircleMore, MoreVertical, Pencil, Pin, PinOff, Share2, SmilePlus, Tag, Trash2, EyeOff, Bell, BellOff } from 'lucide-react'
 import type { Attachment, MessageView } from '@vercel/board'
@@ -128,8 +129,8 @@ function useItems(message: MessageView, inThread: boolean): Item[] {
     { label: following ? 'Turn off notifications for replies' : 'Get notified about new replies', icon: following ? <BellOff size={16} /> : <Bell size={16} />, run: () => setPrefs((p) => ({ follow: { ...p.follow, [root]: !following } })) },
     { label: 'Mark unread', icon: <EyeOff size={16} />, keys: 'U', run: () => markUnread(message) },
     '-',
-    { label: 'Copy link', icon: <Link2 size={16} />, keys: 'L', run: () => void navigator.clipboard.writeText(linkTo(message)).then(() => toast('Link copied')) },
-    { label: 'Copy text', icon: <Copy size={16} />, run: () => void navigator.clipboard.writeText(message.text) },
+    { label: 'Copy link', icon: <Link2 size={16} />, keys: 'L', run: () => void copy(linkTo(message)).then((did) => toast(did ? 'Link copied' : 'The browser didn’t allow copying.')) },
+    { label: 'Copy text', icon: <Copy size={16} />, run: () => void copy(message.text).then((did) => toast(did ? 'Copied' : 'The browser didn’t allow copying.')) },
     '-',
     ...(viewer.may('label', message.channel) ? [
       { label: pinned ? 'Un-pin from channel' : 'Pin to channel', icon: pinned ? <PinOff size={16} /> : <Pin size={16} />, keys: 'P', run: () => void label(message.id, pinned ? {} : { pinned: 'true' }, pinned ? ['pinned'] : []) },
@@ -188,7 +189,7 @@ export const Message = memo(function Message({ message, follows = false, inThrea
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return
     const run: Record<string, () => void> = {
       e: () => mine && startEdit(message.id), r: () => setMenu(null), t: () => openThread(message), ArrowRight: () => openThread(message), a: () => toggleSaved(message.id), p: () => void label(message.id, pinned ? {} : { pinned: 'true' }, pinned ? ['pinned'] : []),
-      u: () => markUnread(message), l: () => void navigator.clipboard.writeText(linkTo(message)), m: () => setMenu(event.currentTarget.getBoundingClientRect()), Delete: () => mine && void deleteMessage(message), Backspace: () => mine && void deleteMessage(message),
+      u: () => markUnread(message), l: () => void copy(linkTo(message)), m: () => setMenu(event.currentTarget.getBoundingClientRect()), Delete: () => mine && void deleteMessage(message), Backspace: () => mine && void deleteMessage(message),
       ArrowUp: () => sibling(event.currentTarget as HTMLElement, -1), ArrowDown: () => sibling(event.currentTarget as HTMLElement, 1),
     }
     const act = run[event.key]
@@ -258,7 +259,7 @@ export function DayDivider({ at, isNew = false }: { at?: string | undefined; isN
 export function Found({ message, actions, note }: { message: MessageView; actions?: React.ReactNode; note?: React.ReactNode }) {
   const root = message.re ? getState().messages[message.re] : null
   return (
-    <div className="found" role="button" tabIndex={0} onClick={(event) => !(event.target as HTMLElement).closest('button, a') && openMessage(message)} onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && openMessage(message)}>
+    <div className="found" tabIndex={0} onClick={(event) => !(event.target as HTMLElement).closest('button, a') && openMessage(message)} onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && openMessage(message)}>
       <div className="found-where">{note}<button className="link" onClick={() => openMessage(message)}>{message.re ? 'Thread in ' : ''}#{message.channel}</button><span className="dim">{shortWhen(message.createdAt)}</span><span className="grow" />{actions}</div>
       {root && <div className="found-root dim">{plain(root.text, namesOfActors(getState().actors)).slice(0, 120)}</div>}
       <div className="found-body"><Avatar actor={message.author} id={message.by.actor} /><div><div className="message-head"><b>{nameOfMessage(message)}</b>{message.author?.kind === 'agent' && <span className="badge">AGENT</span>}<time>{clock(message.createdAt)}</time></div><Body text={message.text} blocks={message.blocks} /><Files files={message.attachments} /></div></div>

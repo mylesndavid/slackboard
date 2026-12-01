@@ -128,6 +128,10 @@ export function fromMarkdown(text: string, name: Name = (id) => id): Node {
         i = j - 1
         continue
       }
+      let k = i
+      while (k < lines.length && lines[k]!.trim() !== '' && !/^`{3,}/.test(lines[k]!)) words.push(lines[k++]!)
+      i = k - 1
+      continue
     }
     if (line.trim() === '') flush()
     else words.push(line)

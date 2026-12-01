@@ -110,7 +110,7 @@ export function Drafts() {
         const channel = root?.channel ?? key.slice(2)
         const drop = () => setPrefs((p) => { const next = { ...p.drafts }; delete next[key]; return { drafts: next } })
         return (
-          <div key={key} className="found" role="button" tabIndex={0} onClick={(event) => !(event.target as HTMLElement).closest('.icon-button') && (root ? openThread(root) : openChannel(channel))}>
+          <div key={key} className="found" tabIndex={0} onClick={(event) => !(event.target as HTMLElement).closest('.icon-button') && (root ? openThread(root) : openChannel(channel))}>
             <div className="found-where"><b>{root ? 'Thread in ' : ''}#{channel}</b><span className="dim">{shortWhen(draft.at)}</span><span className="grow" />
               <Tip text="Send now"><button className="icon-button" aria-label="Send draft" onClick={() => { drop(); void send({ channel, re: root?.id ?? null, text: draft.text }) }}><SendHorizontal size={16} /></button></Tip><Tip text="Delete draft"><button className="icon-button" aria-label="Delete draft" onClick={() => { drop(); toast('Draft deleted', () => setPrefs((p) => ({ drafts: { ...p.drafts, [key]: draft } }))) }}><Trash2 size={16} /></button></Tip></div>
             <div className="draft-text">{plain(draft.text, namesOfActors(board.actors))}</div>

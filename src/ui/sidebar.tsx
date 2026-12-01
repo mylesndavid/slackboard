@@ -1,3 +1,4 @@
+import { copy, randomId } from '../data/safe.ts'
 import { useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { Bell, Bookmark, Bot, Check, ChevronDown, ChevronRight, FileClock, Hash, House, ListTodo, MessageSquareText, MoreHorizontal, Pencil, Plus, Search, SendHorizontal, Settings, SquarePen, UserRound } from 'lucide-react'
 import { boardIndex, boardNames, createChannel, markAllRead, markRead, setProfile, toast, useBoard } from '../data/board.ts'
@@ -89,7 +90,7 @@ function ChannelRow({ channel, group, groups, drop, setDrop }: { channel: string
     { label: prefs.starred.includes(channel) ? 'Unstar channel' : 'Star channel', run: () => setPrefs((p) => ({ starred: toggled(p.starred, channel) })) },
     { label: muted ? 'Unmute channel' : 'Mute channel', run: () => setPrefs((p) => ({ muted: toggled(p.muted, channel) })) },
     { label: 'Move to…', sub: [...prefs.sections.map((one) => ({ label: one.name, checked: one.channels.includes(channel), run: () => setPrefs((p) => moved(p, groups, channel, one.id, null)) })), { label: 'Channels', run: () => setPrefs((p) => moved(p, groups, channel, 'channels', null)) }, '-', { label: 'New section…', run: () => void newSection(channel) }] },
-    { label: 'Copy name', run: () => void navigator.clipboard.writeText(`#${channel}`) },
+    { label: 'Copy name', run: () => void copy(`#${channel}`) },
     '-',
     { label: 'Hide from sidebar', danger: true, run: () => setPrefs((p) => ({ left: toggled(p.left, channel) })) },
   ]
@@ -108,7 +109,7 @@ function ChannelRow({ channel, group, groups, drop, setDrop }: { channel: string
 }
 async function newSection(channel?: string) {
   const name = await ask({ title: 'Create a section', input: { label: 'Section name', placeholder: 'e.g. Releases' }, yes: 'Create' })
-  if (name) setPrefs((p) => ({ sections: [...p.sections.map((one) => ({ ...one, channels: one.channels.filter((path) => path !== channel) })), { id: crypto.randomUUID(), name, channels: channel ? [channel] : [] }] }))
+  if (name) setPrefs((p) => ({ sections: [...p.sections.map((one) => ({ ...one, channels: one.channels.filter((path) => path !== channel) })), { id: randomId(), name, channels: channel ? [channel] : [] }] }))
 }
 
 function Group({ id, name, children, menu, add, count = 0 }: { id: string; name: string; children: ReactNode; menu: Item[]; add?: () => void; count?: number }) {

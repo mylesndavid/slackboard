@@ -42,13 +42,13 @@ function TopBar({ openQuick, toggleSide }: { openQuick: () => void; toggleSide: 
 }
 
 /** Goes to a channel or a person, or searches: what ⌘K and the search bar open. */
-function Quick({ onClose, search }: { onClose: () => void; search: string }) {
+function Quick({ onClose, search, searching: first }: { onClose: () => void; search: string; searching: boolean }) {
   const board = useBoard()
   const prefs = usePrefs()
   const { unread } = useCounts()
   const [typed, setTyped] = useState(search)
   const [at, setAt] = useState(0)
-  const [all, setAll] = useState(search !== '')
+  const [all, setAll] = useState(first)
   const list = useRef<HTMLDivElement>(null)
   type Choice = { id: string; face: ReactNode; label: string; detail?: string; run: () => void }
   const channel = (path: string): Choice => ({ id: `c${path}`, face: <Hash size={17} />, label: path, ...(unread[path]?.mentions ? { detail: `${unread[path].mentions} new` } : {}), run: () => openChannel(path) })
@@ -70,7 +70,7 @@ function Quick({ onClose, search }: { onClose: () => void; search: string }) {
     choice.run()
   }
   useEffect(() => setAt(0), [typed])
-  useEffect(() => list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [at])
+  useEffect(() => void list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [at])
   return (
     <Modal title="Search or jump to" onClose={onClose} className="quick">
       <label className="quick-input"><Search size={18} /><input data-autofocus aria-label="Search or jump to" role="combobox" aria-expanded aria-controls="quick-list" placeholder="Search channels, people, and messages" value={typed} onChange={(event) => { setTyped(event.target.value); setAll(/\b(from|in|has|is|before|after|on):/.test(event.target.value) || all) }}
@@ -111,6 +111,7 @@ function Resizer({ value, set, min, max, side, label }: { value: number; set: (v
   const start = useRef<{ x: number; value: number } | null>(null)
   const clamp = (n: number) => Math.round(Math.max(min, Math.min(max, n)))
   return <div className="resizer" role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={value} aria-valuemin={min} aria-valuemax={max} tabIndex={0}
+    onMouseDown={(event) => event.preventDefault()} onPointerCancel={() => (start.current = null)}
     onPointerDown={(event) => { start.current = { x: event.clientX, value }; event.currentTarget.setPointerCapture(event.pointerId) }}
     onPointerMove={(event) => start.current && set(clamp(start.current.value + (event.clientX - start.current.x) * side))}
     onPointerUp={() => (start.current = null)} onDoubleClick={() => set(side === 1 ? 288 : 420)}
@@ -236,7 +237,7 @@ export function App() {
         {view}
         {side && <div className="pane-at"><Resizer label="Resize pane" value={prefs.pane} set={(pane) => setPrefs({ pane })} min={320} max={720} side={-1} />{side}</div>}
       </div>
-      {(modal === 'quick' || modal === 'search') && <Quick key={modal + quickText} search={modal === 'search' ? quickText : ''} onClose={() => setModal(null)} />}
+      {(modal === 'quick' || modal === 'search') && <Quick key={modal + quickText} searching={modal === 'search'} search={quickText} onClose={() => setModal(null)} />}
       {modal === 'settings' && <Settings onClose={() => setModal(null)} />}
       {modal === 'keys' && <Keys onClose={() => setModal(null)} />}
       <Asker />

@@ -157,6 +157,10 @@ export async function startServer(options: { boards: Upstream[]; appDir: string;
   return {
     url: `http://127.0.0.1:${port}`,
     port,
+    /** Ends every open stream: each page reconnects. */
+    drop() {
+      for (const stream of streams) stream.abort()
+    },
     close: () =>
       new Promise<void>((resolve) => {
         for (const stream of streams) stream.abort()

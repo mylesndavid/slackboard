@@ -89,7 +89,7 @@ export function Popover({ anchor, onClose, children, align = 'start', className 
     left = Math.max(8, Math.min(left, innerWidth - box.width - 8))
     top = Math.max(8, Math.min(top, innerHeight - box.height - 8))
     setStyle({ left, top })
-    ref.current!.querySelector<HTMLElement>('[data-autofocus], input, [role=menuitem]')?.focus({ preventScroll: true })
+    ;(ref.current!.querySelector<HTMLElement>('[data-autofocus], input') ?? ref.current!.querySelector<HTMLElement>('[role=menuitem]'))?.focus({ preventScroll: true })
   }, [])
   return createPortal(
     <Close value={onClose}>
@@ -141,7 +141,11 @@ export function Drop({ children, content, className = '', label, align, above, p
 export function Modal({ title, onClose, children, footer, className = '' }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayer(onClose)
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[data-autofocus], input, textarea, button')?.focus(), [])
+  // Where there's something to write, it's there; else on the way forward, and never on Close first.
+  useEffect(() => {
+    const box = ref.current!
+    ;(box.querySelector<HTMLElement>('[data-autofocus]') ?? box.querySelector<HTMLElement>('.modal-body :is(input, textarea)') ?? box.querySelector<HTMLElement>('footer button, .modal-body button, header button'))?.focus()
+  }, [])
   const trap = (event: React.KeyboardEvent) => {
     if (event.key !== 'Tab') return
     const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input, textarea, select, a[href], [tabindex="0"]')]

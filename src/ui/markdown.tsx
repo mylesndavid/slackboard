@@ -1,3 +1,4 @@
+import { copy } from '../data/safe.ts'
 import { memo, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
@@ -32,7 +33,7 @@ function Pre({ children }: { children?: ReactNode }) {
     <div className="pre">
       <pre>{children}</pre>
       <button className="pre-copy" aria-label="Copy code" onClick={(event) => {
-        void navigator.clipboard.writeText(event.currentTarget.parentElement!.querySelector('pre')!.innerText)
+        void copy(event.currentTarget.parentElement!.querySelector('pre')!.innerText)
         setCopied(true)
         setTimeout(() => setCopied(false), 1500)
       }}>{copied ? <Check size={14} /> : <Copy size={14} />}</button>

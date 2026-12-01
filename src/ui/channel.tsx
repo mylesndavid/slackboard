@@ -1,3 +1,4 @@
+import { copy } from '../data/safe.ts'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, Bell, BellOff, ChevronDown, FileText, Hash, Info, ListTodo, MessageSquareText, Pin, Plus, Star, Users, X } from 'lucide-react'
 import type { MessageView } from '@vercel/board'
@@ -39,7 +40,7 @@ function ChannelHeader({ channel }: { channel: string }) {
           { label: starred ? 'Unstar channel' : 'Star channel', icon: <Star size={16} />, run: () => setPrefs((p) => ({ starred: toggled(p.starred, channel) })) },
           { label: muted ? 'Unmute channel' : 'Mute channel', icon: muted ? <Bell size={16} /> : <BellOff size={16} />, run: () => setPrefs((p) => ({ muted: toggled(p.muted, channel) })) },
           '-',
-          { label: 'Copy name', run: () => void navigator.clipboard.writeText(`#${channel}`).then(() => toast('Copied')) },
+          { label: 'Copy name', run: () => void copy(`#${channel}`).then(() => toast('Copied')) },
           { label: 'Mark as read', keys: 'Esc', run: () => markRead(channel) },
           '-',
           { label: 'Hide from sidebar', danger: true, run: () => setPrefs((p) => ({ left: toggled(p.left, channel) })) },
