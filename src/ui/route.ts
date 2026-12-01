@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type View = 'c' | 'threads' | 'activity' | 'later' | 'drafts' | 'agents' | 'search' | 'tasks' | 'unreads' | 'browse' | 'home'
+export type View = 'c' | 'threads' | 'activity' | 'later' | 'drafts' | 'agents' | 'search' | 'tasks' | 'files' | 'unreads' | 'browse' | 'home'
 export type Route = { view: View; channel: string | null; thread: string | null; message: string | null; tab: string; profile: string | null; q: string; details: boolean }
 
 export function parseRoute(hash: string): Route {
@@ -8,7 +8,7 @@ export function parseRoute(hash: string): Route {
   const params = new URLSearchParams(search)
   const [view = '', ...rest] = path.split('/')
   const channel = rest.length ? rest.map(decodeURIComponent).join('/') : null
-  const known = ['c', 'threads', 'activity', 'later', 'drafts', 'agents', 'search', 'tasks', 'unreads', 'browse']
+  const known = ['c', 'threads', 'activity', 'later', 'drafts', 'agents', 'search', 'tasks', 'files', 'unreads', 'browse']
   return {
     view: known.includes(view) ? (view as View) : 'home',
     channel: channel || null,

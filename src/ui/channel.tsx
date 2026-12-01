@@ -7,6 +7,7 @@ import { follows as followsThread, readThrough } from '../data/derive.ts'
 import { getPrefs, setPrefs, toggled, usePrefs } from '../data/prefs.ts'
 import { byWritten, channelRows, channelThreads, continues, isTask, listingOf, matches, stateNow, type ChannelThread, type Pending } from '../vendor/store.ts'
 import { ask, Avatar, Drop, Menu, Tip, useNow } from './bits.tsx'
+import { ChannelIcon } from './bits-board.tsx'
 import { Composer, type ComposerHandle } from './composer.tsx'
 import { DayDivider, FileCard, Files, Found, Message, PendingMessage, seen, startEdit } from './message.tsx'
 import { TaskCard } from './task.tsx'
@@ -44,7 +45,7 @@ function ChannelHeader({ channel }: { channel: string }) {
           { label: 'Mark as read', keys: 'Esc', run: () => markRead(channel) },
           '-',
           { label: 'Hide from sidebar', danger: true, run: () => setPrefs((p) => ({ left: toggled(p.left, channel) })) },
-        ]} />}><h1><Hash size={18} strokeWidth={2.4} />{channel}</h1><ChevronDown size={14} /></Drop>
+        ]} />}><h1><ChannelIcon channel={channel} size={18} strokeWidth={2.4} />{channel}</h1><ChevronDown size={14} /></Drop>
         {muted && <BellOff size={14} className="dim" />}
         <span className="grow" />
         <Tip text="Who’s written here" side="bottom"><button className="head-button faces" aria-label={many(people.length, 'person', 'people')} onClick={() => tweak({ details: true, thread: null, profile: null })}>{people.slice(0, 3).map((id) => <Avatar key={id} actor={board.actors[id]} id={id} size={20} />)}<span>{people.length}</span></button></Tip>
@@ -264,7 +265,7 @@ function Timeline({ channel, handle }: { channel: string; handle: { current: Com
 function ChannelStart({ channel, empty }: { channel: string; empty: boolean }) {
   return (
     <div className="channel-start">
-      <h2><Hash size={28} strokeWidth={2.6} />{channel}</h2>
+      <h2><ChannelIcon channel={channel} size={28} strokeWidth={2.6} />{channel}</h2>
       <p>{empty ? <>Nothing here yet. The first message in <b>#{channel}</b> starts it.</> : <>This is the very beginning of the <b>#{channel}</b> channel.</>}</p>
     </div>
   )

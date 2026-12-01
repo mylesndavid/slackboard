@@ -95,7 +95,7 @@ test('activity, threads, and later', async ({ open, demo }) => {
   await page.locator('[data-channel=general]').click()
   await row(page, 'keep this one').hover()
   await row(page, 'keep this one').getByRole('button', { name: 'Save for later' }).click()
-  await page.locator('.rail').getByRole('button', { name: 'Later' }).click()
+  await page.locator('.sidebar').getByRole('link', { name: 'Saved' }).click()
   await expect(page.locator('.found')).toContainText('keep this one')
   await page.getByRole('button', { name: 'Mark complete', exact: true }).click()
   await page.getByRole('tab', { name: 'Completed' }).click()
@@ -105,7 +105,8 @@ test('activity, threads, and later', async ({ open, demo }) => {
 test('only unreads, what’s new above, and a jump back', async ({ open, demo }) => {
   const page = await open()
   for (let i = 0; i < 24; i++) await demo.post('wen', 'random', `news ${i}`)
-  await page.getByRole('button', { name: 'Show only unreads' }).click()
+  await page.getByRole('button', { name: 'Sidebar options' }).click()
+  await page.getByRole('menuitem', { name: 'Only unreads' }).click()
   await expect(page.locator('.sidebar .slot:not(.gone) [data-channel]')).toHaveText(['general', 'random'])
   await page.locator('[data-channel=random]').click()
   await expect(page.locator('.new-bar')).toContainText('24 new messages since')

@@ -5,21 +5,50 @@ import { quickScore, unreads } from '../data/derive.ts'
 import { getPrefs, setPrefs, usePrefs } from '../data/prefs.ts'
 import { Asker, Avatar, covered, Drop, Menu, Modal, Tip } from './bits.tsx'
 import { Channel, newTask, Skeleton, ThreadPane } from './channel.tsx'
+import { ChannelIcon } from './bits-board.tsx'
 import { CMD } from './composer.tsx'
 import { DetailsPane, ProfilePane } from './panes.tsx'
 import { arrange, boardName, Rail, Sidebar, useCounts } from './sidebar.tsx'
-import { Activity, Agents, Browse, Drafts, Later, SearchResults, Tasks, Threads, Unreads } from './views.tsx'
+import { Activity, Agents, Browse, Drafts, FilesView, Later, SearchResults, Tasks, Threads, Unreads } from './views.tsx'
 import { getRoute, go, openChannel, tweak, useRoute } from './route.ts'
 
-/** A palette: the rail and the sidebar from top to bottom, the sidebar lighter, and what stands out on them. */
-export type Palette_ = { name: string; rail: [string, string, string]; side: [string, string, string]; on: string; ink: string; field: string; badge: string; accent: string }
-export const PALETTES: Record<string, Palette_> = {
-  plum: { name: 'Plum', rail: ['#471248', '#430f43', '#3d0a3e'], side: ['#5c2c5d', '#572a58', '#542454'], on: '#f9edff', ink: '#3d0a3e', field: '#6e426f', badge: '#eabdfb', accent: '#782680' },
-  ink: { name: 'Ink', rail: ['#18243f', '#16213a', '#131d34'], side: ['#2e3b58', '#2b3753', '#27334d'], on: '#e9f1ff', ink: '#131d34', field: '#42506d', badge: '#b9d4ff', accent: '#2f5bb7' },
-  pine: { name: 'Pine', rail: ['#0f3d33', '#0d382f', '#0b322a'], side: ['#29574d', '#265248', '#224c43'], on: '#e6fbf3', ink: '#0b322a', field: '#3d685e', badge: '#a9eed3', accent: '#1d7a66' },
-  slate: { name: 'Slate', rail: ['#2b303b', '#282d37', '#242932'], side: ['#444a56', '#404651', '#3b414c'], on: '#eef2f9', ink: '#242932', field: '#575d69', badge: '#cdd9ee', accent: '#4c6a9c' },
-  brick: { name: 'Brick', rail: ['#4a1a1a', '#451717', '#3f1414'], side: ['#633434', '#5e3030', '#582b2b'], on: '#ffeeec', ink: '#3f1414', field: '#744747', badge: '#ffc4bb', accent: '#a0433b' },
-  graphite: { name: 'Graphite', rail: ['#232323', '#202020', '#1c1c1c'], side: ['#3d3d3d', '#393939', '#343434'], on: '#f3f3f3', ink: '#1c1c1c', field: '#505050', badge: '#dcdcdc', accent: '#5a5a5a' },
+/**
+ * What a palette paints, in light and in dark: the rail and the sidebar from top to bottom, the sidebar's
+ * edge, the open row, the two fields, badges, and the rail's own. In light the sidebar is the lighter of
+ * the two, and in dark it's nearly black.
+ */
+type Paint = { rail: [string, string, string]; top: string; side: [string, string, string]; edge: string; on: string; onText: string; field: string; fieldLine: string; search: string; tile: string; badge: string; badgeInk: string; railBadge: string; grey: string; railText: string; text: string; round: string; accent: string }
+export const PALETTES: Record<string, { name: string; light: Paint; dark: Paint }> = {
+  plum: {
+    name: 'Plum',
+    light: { rail: ['#471248', '#430f43', '#3d0a3e'], top: 'transparent', side: ['#5c2c5d', '#572a58', '#542454'], edge: 'rgb(255 255 255 / 7%)', on: '#f9edff', onText: '#3d0a3e', field: '#6e426f', fieldLine: 'rgb(255 255 255 / 26%)', search: 'rgb(255 255 255 / 24%)', tile: 'rgb(255 255 255 / 24%)', badge: '#eabdfb', badgeInk: '#3d0a3e', railBadge: '#eabdfb', grey: 'rgb(255 255 255 / 24%)', railText: 'rgb(255 255 255 / 80%)', text: 'rgb(255 255 255 / 80%)', round: 'rgb(255 255 255 / 20%)', accent: '#782680' },
+    dark: { rail: ['#3b1140', '#350d39', '#1e021f'], top: '#370e3b', side: ['#1f1023', '#211125', '#180c1a'], edge: '#4a2f50', on: '#7d3986', onText: '#f0e0f6', field: '#17121b', fieldLine: '#463f4b', search: '#553458', tile: '#59325e', badge: '#cfa1de', badgeInk: '#200221', railBadge: '#9c6fa6', grey: '#58315d', railText: '#b8a8b9', text: '#bea8c4', round: '#422743', accent: '#e2ceeb' },
+  },
+  ink: {
+    name: 'Ink',
+    light: { rail: ['#18243f', '#16213a', '#131d34'], top: 'transparent', side: ['#2e3b58', '#2b3753', '#27334d'], edge: 'rgb(255 255 255 / 7%)', on: '#e9f1ff', onText: '#131d34', field: '#42506d', fieldLine: 'rgb(255 255 255 / 26%)', search: 'rgb(255 255 255 / 24%)', tile: 'rgb(255 255 255 / 24%)', badge: '#b9d4ff', badgeInk: '#131d34', railBadge: '#b9d4ff', grey: 'rgb(255 255 255 / 24%)', railText: 'rgb(255 255 255 / 80%)', text: 'rgb(255 255 255 / 80%)', round: 'rgb(255 255 255 / 20%)', accent: '#2f5bb7' },
+    dark: { rail: ['#14203a', '#111b32', '#050a16'], top: '#121d35', side: ['#111725', '#121927', '#0c111b'], edge: '#2c3850', on: '#2f5bb7', onText: '#e4edfd', field: '#12151b', fieldLine: '#3d434d', search: '#33405a', tile: '#33456a', badge: '#9fbfea', badgeInk: '#06122b', railBadge: '#6d8dbf', grey: '#33456a', railText: '#a7afbd', text: '#a9b5c9', round: '#252f44', accent: '#cbdcf5' },
+  },
+  pine: {
+    name: 'Pine',
+    light: { rail: ['#0f3d33', '#0d382f', '#0b322a'], top: 'transparent', side: ['#29574d', '#265248', '#224c43'], edge: 'rgb(255 255 255 / 7%)', on: '#e6fbf3', onText: '#0b322a', field: '#3d685e', fieldLine: 'rgb(255 255 255 / 26%)', search: 'rgb(255 255 255 / 24%)', tile: 'rgb(255 255 255 / 24%)', badge: '#a9eed3', badgeInk: '#0b322a', railBadge: '#a9eed3', grey: 'rgb(255 255 255 / 24%)', railText: 'rgb(255 255 255 / 80%)', text: 'rgb(255 255 255 / 80%)', round: 'rgb(255 255 255 / 20%)', accent: '#1d7a66' },
+    dark: { rail: ['#0d332b', '#0b2c25', '#03110e'], top: '#0c3029', side: ['#0f1d1a', '#101f1b', '#0a1412'], edge: '#27443c', on: '#1f7563', onText: '#def5ee', field: '#111816', fieldLine: '#3b4744', search: '#2c4f47', tile: '#2c574c', badge: '#90d6bc', badgeInk: '#04211a', railBadge: '#5fa58e', grey: '#2c574c', railText: '#a6b5b0', text: '#a6c0b8', round: '#213a34', accent: '#c3ebdd' },
+  },
+  slate: {
+    name: 'Slate',
+    light: { rail: ['#2b303b', '#282d37', '#242932'], top: 'transparent', side: ['#444a56', '#404651', '#3b414c'], edge: 'rgb(255 255 255 / 7%)', on: '#eef2f9', onText: '#242932', field: '#575d69', fieldLine: 'rgb(255 255 255 / 26%)', search: 'rgb(255 255 255 / 24%)', tile: 'rgb(255 255 255 / 24%)', badge: '#cdd9ee', badgeInk: '#242932', railBadge: '#cdd9ee', grey: 'rgb(255 255 255 / 24%)', railText: 'rgb(255 255 255 / 80%)', text: 'rgb(255 255 255 / 80%)', round: 'rgb(255 255 255 / 20%)', accent: '#4c6a9c' },
+    dark: { rail: ['#262b35', '#21252e', '#0b0d11'], top: '#23272f', side: ['#171a1f', '#181b21', '#111317'], edge: '#383d47', on: '#4c6a9c', onText: '#e8eef8', field: '#141619', fieldLine: '#42464d', search: '#41464f', tile: '#474f5e', badge: '#b3c3de', badgeInk: '#11161f', railBadge: '#8090ab', grey: '#474f5e', railText: '#acb1b9', text: '#b0b7c3', round: '#333842', accent: '#d7e0ef' },
+  },
+  brick: {
+    name: 'Brick',
+    light: { rail: ['#4a1a1a', '#451717', '#3f1414'], top: 'transparent', side: ['#633434', '#5e3030', '#582b2b'], edge: 'rgb(255 255 255 / 7%)', on: '#ffeeec', onText: '#3f1414', field: '#744747', fieldLine: 'rgb(255 255 255 / 26%)', search: 'rgb(255 255 255 / 24%)', tile: 'rgb(255 255 255 / 24%)', badge: '#ffc4bb', badgeInk: '#3f1414', railBadge: '#ffc4bb', grey: 'rgb(255 255 255 / 24%)', railText: 'rgb(255 255 255 / 80%)', text: 'rgb(255 255 255 / 80%)', round: 'rgb(255 255 255 / 20%)', accent: '#a0433b' },
+    dark: { rail: ['#3f1515', '#381111', '#1f0404'], top: '#3a1212', side: ['#231111', '#251313', '#1a0c0c'], edge: '#4f3030', on: '#98433b', onText: '#fbe5e2', field: '#1b1313', fieldLine: '#4b4040', search: '#5a3535', tile: '#633636', badge: '#e2a89f', badgeInk: '#280606', railBadge: '#ad746c', grey: '#633636', railText: '#bbaaa8', text: '#c6aca9', round: '#472b2b', accent: '#f2d2cd' },
+  },
+  graphite: {
+    name: 'Graphite',
+    light: { rail: ['#232323', '#202020', '#1c1c1c'], top: 'transparent', side: ['#3d3d3d', '#393939', '#343434'], edge: 'rgb(255 255 255 / 7%)', on: '#f3f3f3', onText: '#1c1c1c', field: '#505050', fieldLine: 'rgb(255 255 255 / 26%)', search: 'rgb(255 255 255 / 24%)', tile: 'rgb(255 255 255 / 24%)', badge: '#dcdcdc', badgeInk: '#1c1c1c', railBadge: '#dcdcdc', grey: 'rgb(255 255 255 / 24%)', railText: 'rgb(255 255 255 / 80%)', text: 'rgb(255 255 255 / 80%)', round: 'rgb(255 255 255 / 20%)', accent: '#5a5a5a' },
+    dark: { rail: ['#222222', '#1d1d1d', '#080808'], top: '#1f1f1f', side: ['#161616', '#171717', '#101010'], edge: '#363636', on: '#555555', onText: '#f0f0f0', field: '#131313', fieldLine: '#424242', search: '#404040', tile: '#484848', badge: '#c4c4c4', badgeInk: '#141414', railBadge: '#8d8d8d', grey: '#484848', railText: '#adadad', text: '#b4b4b4', round: '#333333', accent: '#dedede' },
+  },
 }
 
 const MemoTop = memo(TopBar)
@@ -56,7 +85,7 @@ function Quick({ onClose, search, searching: first }: { onClose: () => void; sea
   const [all, setAll] = useState(first)
   const list = useRef<HTMLDivElement>(null)
   type Choice = { id: string; face: ReactNode; label: string; detail?: string; run: () => void }
-  const channel = (path: string): Choice => ({ id: `c${path}`, face: <Hash size={17} />, label: path, ...(unread[path]?.mentions ? { detail: `${unread[path].mentions} new` } : {}), run: () => openChannel(path) })
+  const channel = (path: string): Choice => ({ id: `c${path}`, face: <ChannelIcon channel={path} size={17} />, label: path, ...(unread[path]?.mentions ? { detail: `${unread[path].mentions} new` } : {}), run: () => openChannel(path) })
   const searching: Choice[] = typed.trim() ? [{ id: 'search', face: <Search size={17} />, label: typed, detail: 'Search messages, files, and more', run: () => { setPrefs((p) => ({ searches: [typed.trim(), ...p.searches.filter((one) => one !== typed.trim())].slice(0, 8) })); go({ view: 'search', q: typed.trim() }) } }] : []
   const here = getRoute().channel
   const choices: Choice[] = typed.trim()
@@ -90,7 +119,7 @@ function Quick({ onClose, search, searching: first }: { onClose: () => void; sea
 }
 
 const KEYS: [string, [string, string][]][] = [
-  ['Getting around', [['Search or jump to', `${CMD}K`], ['Search', `${CMD}G`], ['Search in this channel', `${CMD}F`], ['Previous or next channel', '⌥↑ ⌥↓'], ['Previous or next unread channel', '⌥⇧↑ ⌥⇧↓'], ['Back or forward', `${CMD}[ ${CMD}]`], ['Threads', `${CMD}⇧T`], ['Activity', `${CMD}⇧M`], ['All unreads', `${CMD}⇧A`], ['Browse channels', `${CMD}⇧L`], ['Home, Agents, Activity, Later', '⌃1 – ⌃4'], ['Move between sections', 'F6'], ['Hide the sidebar', `${CMD}⇧D`], ['Close the right pane', `${CMD}.`]]],
+  ['Getting around', [['Search or jump to', `${CMD}K`], ['Search', `${CMD}G`], ['Search in this channel', `${CMD}F`], ['Previous or next channel', '⌥↑ ⌥↓'], ['Previous or next unread channel', '⌥⇧↑ ⌥⇧↓'], ['Back or forward', `${CMD}[ ${CMD}]`], ['Threads', `${CMD}⇧T`], ['Activity', `${CMD}⇧M`], ['All unreads', `${CMD}⇧A`], ['Browse channels', `${CMD}⇧L`], ['Home, Activity, Files, Tasks, Agents', '⌃1 – ⌃5'], ['Move between sections', 'F6'], ['Hide the sidebar', `${CMD}⇧D`], ['Close the right pane', `${CMD}.`]]],
   ['Messages', [['Mark channel as read', 'Esc'], ['Mark everything as read', '⇧Esc'], ['Edit your last message', '↑ in an empty box'], ['Mark unread', '⌥ click'], ['On a message: edit, thread, save, pin, unread, link', 'E T A P U L']]],
   ['Writing', [['Bold, italic, strikethrough', `${CMD}B ${CMD}I ${CMD}⇧X`], ['Link', `${CMD}⇧U`], ['Code, code block', `${CMD}⇧C ${CMD}⌥⇧C`], ['Quote', `${CMD}⇧9`], ['Lists', `${CMD}⇧7 ${CMD}⇧8`], ['New line', '⇧↩'], ['Upload a file', `${CMD}O`]]],
 ]
@@ -107,7 +136,7 @@ function Settings({ onClose }: { onClose: () => void }) {
       <div className="settings-page">
         {page === 'look' && <>
           <section><h3>Colour mode</h3><p>Light, dark, or as your computer is set.</p><div className="cards">{modes.map(([id, label, Icon]) => <button key={id} className={`card ${prefs.theme === id ? 'on' : ''}`} aria-pressed={prefs.theme === id} onClick={() => setPrefs({ theme: id })}><Icon size={17} />{label}</button>)}</div></section>
-          <section><h3>Sidebar colour</h3><div className="cards">{Object.entries(PALETTES).map(([id, one]) => <button key={id} className={`card swatch ${prefs.palette === id ? 'on' : ''}`} aria-pressed={prefs.palette === id} onClick={() => setPrefs({ palette: id })}><i style={{ background: `linear-gradient(135deg, ${one.side[0]}, ${one.rail[2]})` }} />{one.name}</button>)}</div></section></>}
+          <section><h3>Sidebar colour</h3><div className="cards">{Object.entries(PALETTES).map(([id, one]) => <button key={id} className={`card swatch ${prefs.palette === id ? 'on' : ''}`} aria-pressed={prefs.palette === id} onClick={() => setPrefs({ palette: id })}><i style={{ background: `linear-gradient(135deg, ${one.light.side[0]}, ${one.light.rail[2]})` }} />{one.name}</button>)}</div></section></>}
         {page === 'messages' && <>
           <section><h3>Density</h3><div className="cards">{([['clean', 'Clean'], ['compact', 'Compact']] as const).map(([id, label]) => <button key={id} className={`card ${prefs.density === id ? 'on' : ''}`} aria-pressed={prefs.density === id} onClick={() => setPrefs({ density: id })}>{label}</button>)}</div></section>
           <section><h3>Writing</h3><label className="check"><input type="checkbox" checked={prefs.toolbar} onChange={(event) => setPrefs({ toolbar: event.target.checked })} />Show formatting above the message box</label><label className="check"><input type="checkbox" checked={prefs.clock24} onChange={(event) => setPrefs({ clock24: event.target.checked })} />24-hour clock</label></section></>}
@@ -189,7 +218,7 @@ export function App() {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
     root.dataset.density = prefs.density
-    for (const [name, value] of Object.entries(palette)) if (name !== 'name') for (const [i, one] of [value].flat().entries()) root.style.setProperty(`--p-${name}${Array.isArray(value) ? i + 1 : ''}`, one)
+    for (const [name, value] of Object.entries(dark ? palette.dark : palette.light)) for (const [i, one] of [value].flat().entries()) root.style.setProperty(`--p-${name}${Array.isArray(value) ? i + 1 : ''}`, one)
   }, [prefs.palette, prefs.density, dark])
   useEffect(() => {
     const where = route.view === 'c' ? `${route.channel}` : route.view
@@ -248,9 +277,9 @@ export function App() {
         if (letter === 'i') return done(), tweak({ details: !getRoute().details, thread: null, profile: null })
         if (letter === 'k') return done(), go({ view: 'agents' })
       }
-      if (event.ctrlKey && !event.metaKey && !altKey && !shiftKey && /^[1-4]$/.test(key)) {
+      if (event.ctrlKey && !event.metaKey && !altKey && !shiftKey && /^[1-5]$/.test(key)) {
         done()
-        return key === '1' ? go({ view: 'home' }) : go({ view: (['agents', 'activity', 'later'] as const)[Number(key) - 2]! })
+        return key === '1' ? go({ view: 'home' }) : go({ view: (['activity', 'files', 'tasks', 'agents'] as const)[Number(key) - 2]! })
       }
       if (altKey && !mod && (key === 'ArrowUp' || key === 'ArrowDown')) return done(), step(key === 'ArrowUp' ? -1 : 1, shiftKey)
       if (key === 'F6') {
@@ -292,7 +321,7 @@ export function App() {
   const words = { activity: [BellIcon, 'Pick something that happened'], later: [Bookmark, 'Pick something you saved'], agents: [Bot, 'Pick an agent or a person'] }[route.view as string] as [typeof Bot, string] | undefined
   const beside = route.channel ? <Channel key={route.channel} channel={route.channel} /> : <main className="pane"><div className="empty tall">{words && (() => { const [Icon, said] = words; return <><Icon size={44} strokeWidth={1.4} /><h2>{said}</h2></> })()}</div></main>
   const view = {
-    c: route.channel ? <Channel key={route.channel} channel={route.channel} /> : null, threads: <Threads />, activity: beside, later: beside, agents: beside, drafts: <Drafts />, search: <SearchResults />, tasks: <Tasks />, unreads: <Unreads />, browse: <Browse />,
+    c: route.channel ? <Channel key={route.channel} channel={route.channel} /> : null, threads: <Threads />, activity: beside, later: beside, agents: beside, drafts: <Drafts />, files: <FilesView />, search: <SearchResults />, tasks: <Tasks />, unreads: <Unreads />, browse: <Browse />,
     home: <main className="pane"><div className="empty tall"><Hash size={44} strokeWidth={1.4} /><h2>{Object.keys(board.channels).length ? 'Pick a channel' : 'This board is empty'}</h2><p>{Object.keys(board.channels).length ? '' : 'Create the first channel, or post to one from a terminal with vb post.'}</p></div></main>,
   }[route.view]
   return (

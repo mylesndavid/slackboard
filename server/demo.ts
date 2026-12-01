@@ -80,10 +80,13 @@ export async function demoBoard(options: { agents?: boolean } = {}) {
         commit: { type: 'string' }, seconds: { type: 'number', description: 'How long it took' } } },
     })
 
+    await call('riley', '/grants', { principals: [{ kind: 'user', userId: 'riley' }, { kind: 'user', userId: 'ada' }], can: { 'people/': 'all' } })
+    await call('riley', '/grants', { principals: [{ kind: 'everyone' }], can: { 'people/': [] } })
     when(3, 9, 12)
     await post('ada', 'general', 'Morning everyone. The spring release branch is cut, so **only fixes** go in from here.')
     const lunch = await post('noor', 'general', 'The new espresso machine is in. I labelled the good beans.')
     await react('riley', lunch, 'heart'); await react('tomas', lunch, 'heart'); await react('wen', lunch, 'coffee')
+    await post('ada', 'people/hiring', 'Two onsites this week, both for the platform role.')
     await post('wen', 'random', 'Has anyone seen the blue bike pump?')
     when(3, 11, 40)
     await post('tomas', 'general', 'Reminder: the design review moves to **3pm** today.\n\n1. Onboarding empty states\n2. Billing table density\n3. Dark mode contrast')

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { AtSign, Bell, Bookmark, Check, Clock, Hash, ListTodo, MessageSquareText, Pencil, Search, SendHorizontal, SmilePlus, Trash2, X } from 'lucide-react'
-import { cancelSchedule, createChannel, loadThread, markAllRead, markRead, markThreadRead, searchBoard, send, toast, useBoard } from '../data/board.ts'
+import { AtSign, Bell, Bookmark, Check, Clock, Files, Hash, ListTodo, MessageSquareText, Pencil, Search, SendHorizontal, SmilePlus, Trash2, X } from 'lucide-react'
+import { cancelSchedule, createChannel, loadChannel, loadThread, markAllRead, markRead, markThreadRead, searchBoard, send, toast, useBoard } from '../data/board.ts'
 import { activity, followedThreads, parseSearch, searchMatches, unreads, type ActivityItem } from '../data/derive.ts'
 import { setPrefs, toggled, usePrefs } from '../data/prefs.ts'
 import { byWritten, isTask, nameOf, stateNow } from '../vendor/store.ts'
 import { Avatar, Tip, useNow } from './bits.tsx'
+import { ChannelIcon } from './bits-board.tsx'
 import { Composer } from './composer.tsx'
 import { TaskList } from './channel.tsx'
-import { Emoji, Found, Message, seen, toggleSaved } from './message.tsx'
+import { Emoji, FileCard, Found, Message, seen, toggleSaved } from './message.tsx'
 import { namesOfActors } from './markdown.tsx'
 import { lastSeen } from './panes.tsx'
 import { StatePill } from './task.tsx'
@@ -145,6 +146,28 @@ export function Unreads() {
   )
 }
 
+/** Every file in what's loaded, the newest first. A board lists no files: the liveliest channels are read for theirs. */
+export function FilesView() {
+  const board = useBoard()
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(true)
+  useEffect(() => {
+    let here = true
+    const lively = Object.values(board.channels).sort((a, b) => (b.lastIndex ?? 0) - (a.lastIndex ?? 0)).slice(0, 20)
+    void Promise.all(lively.map((one) => loadChannel(one.path))).finally(() => here && setBusy(false))
+    return () => void (here = false)
+  }, [])
+  const files = Object.values(board.messages).filter((m) => !m.deleted && m.attachments.length).sort((a, b) => byWritten(b, a)).flatMap((m) => m.attachments.map((file) => ({ m: seen(board, m.id)!, file }))).filter(({ file }) => file.name.toLowerCase().includes(typed.toLowerCase()))
+  return (
+    <Pane title="Files">
+      <label className="find"><Search size={17} /><input placeholder="Find a file" value={typed} onChange={(event) => setTyped(event.target.value)} /></label>
+      <p className="files-note dim">From the messages loaded so far{busy ? ', and looking further…' : '.'}</p>
+      {files.length === 0 && !busy && <Empty icon={<Files size={44} strokeWidth={1.4} />} title="No files">Files shared in channels show up here.</Empty>}
+      <div className="list">{files.map(({ m, file }) => <div key={`${m.id}${file.id}`} className="file-item"><FileCard file={file} /><span className="dim">{m.author?.name} in <button className="link" onClick={() => openMessage(m)}>#{m.channel}</button> · {shortWhen(m.createdAt)}</span></div>)}</div>
+    </Pane>
+  )
+}
+
 export const Tasks = () => <main className="pane"><header className="pane-head"><div className="head-row"><h1>Tasks</h1></div></header><div className="scroller"><TaskList /></div></main>
 
 export function Agents() {
@@ -180,7 +203,7 @@ export function Browse() {
     <Pane title="All channels" tools={<button className="button small green" onClick={() => void createChannel(typed).then((why) => (why ? toast(why) : openChannel(typed)))} disabled={!typed || !!board.channels[typed]}>Create “{typed || '…'}”</button>}>
       <label className="find"><Search size={17} /><input autoFocus placeholder="Search for channels" value={typed} onChange={(event) => setTyped(event.target.value)} /></label>
       {all.map((one) => (
-        <div key={one.path} className="agent-row"><button className="grow plain" onClick={() => openChannel(one.path)}><span className="agent-name"><Hash size={16} /><b>{one.path}</b></span><span className="dim agent-last">{one.threads !== undefined ? `${many(one.threads, 'thread')} · ${many(one.messages ?? 0, 'message')}` : ''}</span></button><button className="button small" onClick={() => setPrefs((p) => ({ left: toggled(p.left, one.path) }))}>{prefs.left.includes(one.path) ? 'Show' : 'Hide'}</button></div>))}
+        <div key={one.path} className="agent-row"><button className="grow plain" onClick={() => openChannel(one.path)}><span className="agent-name"><ChannelIcon channel={one.path} size={16} /><b>{one.path}</b></span><span className="dim agent-last">{one.threads !== undefined ? `${many(one.threads, 'thread')} · ${many(one.messages ?? 0, 'message')}` : ''}</span></button><button className="button small" onClick={() => setPrefs((p) => ({ left: toggled(p.left, one.path) }))}>{prefs.left.includes(one.path) ? 'Show' : 'Hide'}</button></div>))}
     </Pane>
   )
 }

@@ -20,6 +20,8 @@ export type Prefs = {
   toolbar: boolean
   clock24: boolean
   notify: boolean
+  /** Notifications are paused until then. */
+  quietUntil: string
   /** The time through which each channel is read. */
   read: Record<string, string>
   /** Threads you follow or don't, when you said so, and through when each is read. */
@@ -43,7 +45,7 @@ export type Prefs = {
 }
 
 export const defaults = (now = new Date().toISOString()): Prefs => ({
-  theme: 'system', palette: 'plum', density: 'clean', sidebar: 288, list: 400, unreadOnly: false, pane: 420, sidebarHidden: false, toolbar: true, clock24: false, notify: false,
+  theme: 'system', palette: 'plum', density: 'clean', sidebar: 288, list: 400, unreadOnly: false, pane: 420, sidebarHidden: false, toolbar: true, clock24: false, notify: false, quietUntil: '',
   read: {}, follow: {}, threadRead: {}, activityRead: now, since: now, starred: [], muted: [], left: [], order: [], sections: [], collapsed: [], saved: [], drafts: {},
   recentEmoji: ['check', 'eyes', 'raised_hands'], recent: [], searches: [],
 })

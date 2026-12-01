@@ -1,5 +1,5 @@
 // What the page works out from the board's messages and your prefs. Pure, so it's tested plainly.
-import type { MessageView } from '@vercel/board'
+import type { GrantView, MessageView } from '@vercel/board'
 import { byWritten, shown, type State } from '../vendor/store.ts'
 import { mentionsMe } from '../vendor/mentions.ts'
 import type { Prefs } from './prefs.ts'
@@ -7,6 +7,23 @@ import type { Prefs } from './prefs.ts'
 export type Who = { actor: string; handle: string }
 const later = (a: string, b: string) => (a > b ? a : b)
 export const readThrough = (prefs: Prefs, channel: string) => prefs.read[channel] ?? prefs.since
+
+/** Whether a channel is closed: of the grants that name everyone and reach it, the one nearest to it gives no reading. */
+export function isPrivate(channel: string, grants: Pick<GrantView, 'principals' | 'can'>[]): boolean {
+  let nearest = -1
+  let open = true
+  for (const { principals, can } of grants) {
+    if (!principals.some((one) => one.kind === 'everyone')) continue
+    for (const [pattern, gives] of Object.entries(can)) {
+      const reaches = pattern === '*' || pattern === channel || (pattern.endsWith('/') && (channel === pattern.slice(0, -1) || channel.startsWith(pattern)))
+      const near = pattern === '*' ? 0 : pattern.length
+      if (!reaches || near < nearest) continue
+      open = gives === 'all' || gives.includes('read') || (near === nearest && open)
+      nearest = near
+    }
+  }
+  return !open
+}
 
 /** Whether a message shows in its channel's timeline: a root does, and replies stay in their thread. */
 export const inTimeline = (message: MessageView) => message.re === null

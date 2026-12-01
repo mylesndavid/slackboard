@@ -1,7 +1,7 @@
 // The board's HTTP protocol, from the page: through this server's proxy, which adds your credentials.
 // The feed and the errors follow vercel/board's client (src/client/client.ts), Apache-2.0.
 import type {
-  ActorView, Attachment, BoardEventView, ChannelsPage, ChannelView, Discovery, EventsPage, Me, MessageView, MessagesPage,
+  ActorView, Attachment, BoardEventView, ChannelsPage, ChannelView, Discovery, EventsPage, GrantView, Me, MessageView, MessagesPage,
   ScheduleView, SchemaView, TaskClaim, TasksPage, ThreadsPage, ThreadView,
 } from '@vercel/board'
 import { normalizeEmoji } from '../vendor/emoji.ts'
@@ -65,6 +65,7 @@ export function createClient(options: { base: string; token: string; profile?: P
   const taskWrite = async (id: string, verb: string, body: object = {}) => (await post<{ task: MessageView }>(`/tasks/${seg(id)}/${verb}`, body)).task
 
   return {
+    grants: async () => (await get<{ grants: GrantView[] }>('/grants')).grants,
     as: (profile: Profile | null) => createClient({ ...options, profile }),
     me: () => get<Me>('/me'),
     discovery: () => get<Discovery>('/'),

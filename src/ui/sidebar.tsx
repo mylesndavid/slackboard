@@ -1,11 +1,12 @@
 import { copy, randomId } from '../data/safe.ts'
-import { useMemo, useState, type DragEvent, type ReactNode } from 'react'
-import { Bell, Bookmark, Bot, Check, ChevronDown, ChevronRight, Ellipsis, FileClock, Hash, House, BookUser, Inbox, ListFilter, ListTodo, Star, TextSearch, Folder, MessageCircleMore, MessageSquareText, MoreHorizontal, Pencil, Plus, Search, SendHorizontal, Settings, SquarePen, UserRound, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import {ArrowDown, ArrowUp, Bell, BookUser, Bookmark, Bot, Check, ChevronDown, ChevronRight, CircleCheck, FileClock, Files as FilesIcon, Folder, Hash, House, Inbox, ListTodo, MessageCircleMore, Moon, MoreHorizontal, Pencil, Plus, Search, SendHorizontal, Settings, SquarePen, Star, TextSearch, UserRound, X} from 'lucide-react'
 import { boardIndex, boardNames, createChannel, markAllRead, markRead, setProfile, toast, useBoard } from '../data/board.ts'
 import { activity, followedThreads, unreads } from '../data/derive.ts'
 import { setPrefs, toggled, usePrefs, type Prefs, type Section } from '../data/prefs.ts'
 import { isTask, stateNow } from '../vendor/store.ts'
 import { ask, Avatar, Drop, Menu, Popover, Tip, useNow, type Anchor, type Item } from './bits.tsx'
+import { ChannelIcon } from './bits-board.tsx'
 import { lastSeen } from './panes.tsx'
 import { go, openChannel, tweak, useRoute, type View } from './route.ts'
 
@@ -102,7 +103,7 @@ function ChannelRow({ channel, group, groups, drop, setDrop, shown }: { channel:
       <a className={`row ${open ? 'on' : ''} ${now && !muted ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${channel}`} draggable data-channel={channel} aria-current={open ? 'page' : undefined}
         onDragStart={(event) => { event.dataTransfer.setData('text/channel', channel); event.dataTransfer.effectAllowed = 'move' }}
         onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }) }}>
-        <Hash size={16} strokeWidth={now && !muted ? 2.6 : 2} /><span className="row-name">{channel}</span>
+        <ChannelIcon channel={channel} size={16} strokeWidth={now && !muted ? 2.6 : 2} /><span className="row-name">{channel}</span>
         {draft && <Pencil size={13} aria-label="Draft" />}
         {now && now.mentions > 0 && <span className="count" aria-label={`${now.mentions} mentions`}>{now.mentions}</span>}
       </a>
@@ -130,6 +131,45 @@ function Group({ id, name, icon, children, menu, add, count = 0 }: { icon: React
   )
 }
 
+/** Where mentions wait out of view in the list, above it or below, and the way to them. */
+function Mentions({ list }: { list: { current: HTMLDivElement | null } }) {
+  const { unread } = useCounts()
+  const prefs = usePrefs()
+  const [out, setOut] = useState({ above: false, below: false })
+  const rows = () => {
+    const box = list.current
+    if (!box) return { above: [], below: [] }
+    const { top, bottom } = box.getBoundingClientRect()
+    const all = [...box.querySelectorAll<HTMLElement>('.slot:not(.gone) [data-channel] .count')].map((one) => one.closest<HTMLElement>('.row')!)
+    return { above: all.filter((one) => one.getBoundingClientRect().bottom <= top + 6), below: all.filter((one) => one.getBoundingClientRect().top >= bottom - 6) }
+  }
+  useEffect(() => {
+    const box = list.current
+    if (!box) return
+    const look = () => {
+      const { above, below } = rows()
+      setOut((now) => (now.above === above.length > 0 && now.below === below.length > 0 ? now : { above: above.length > 0, below: below.length > 0 }))
+    }
+    look()
+    box.addEventListener('scroll', look, { passive: true })
+    const size = new ResizeObserver(look)
+    size.observe(box)
+    for (const one of box.children) size.observe(one)
+    return () => (box.removeEventListener('scroll', look), size.disconnect())
+  }, [unread, prefs.collapsed, prefs.sections, prefs.unreadOnly, prefs.starred, prefs.left])
+  const to = (side: 'above' | 'below') => {
+    const found = rows()[side]
+    const row = side === 'above' ? found.at(-1) : found[0]
+    row?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
+  return (
+    <>
+      {out.above && <button className="mentions-pill up" onClick={() => to('above')}><ArrowUp size={14} />Unread mentions</button>}
+      {out.below && <button className="mentions-pill down" onClick={() => to('below')}><ArrowDown size={14} />Unread mentions</button>}
+    </>
+  )
+}
+
 export function Sidebar() {
   const board = useBoard()
   const prefs = usePrefs()
@@ -137,6 +177,7 @@ export function Sidebar() {
   const counts = useCounts()
   const now = useNow()
   const [drop, setDrop] = useState<string | null>(null)
+  const list = useRef<HTMLDivElement>(null)
   const groups = arrange(Object.keys(board.channels), prefs)
   const open = route.view === 'c' ? route.channel : null
   const scheduled = board.schedules.is === 'here' ? board.schedules.items.length : 0
@@ -162,11 +203,16 @@ export function Sidebar() {
           { label: 'Preferences', icon: <Settings size={16} />, keys: '⌘,', run: () => dispatchEvent(new Event('open-settings')) },
         ]} />}><span>{boardName(board)}</span><ChevronDown size={15} /></Drop>
         <span className="grow" />
-        <Tip text={prefs.unreadOnly ? 'Show every channel' : 'Show only unreads'} side="bottom"><button className={`side-tool ${prefs.unreadOnly ? 'on' : ''}`} aria-label="Show only unreads" aria-pressed={prefs.unreadOnly} onClick={() => setPrefs({ unreadOnly: !prefs.unreadOnly })}><ListFilter size={18} /></button></Tip>
+        <Drop className={`side-tool ${prefs.unreadOnly ? 'on' : ''}`} label="Sidebar options" align="end" content={<Menu items={[
+          { heading: 'Show in the sidebar' }, { label: 'Every channel', checked: !prefs.unreadOnly, run: () => setPrefs({ unreadOnly: false }) }, { label: 'Only unreads', checked: prefs.unreadOnly, run: () => setPrefs({ unreadOnly: true }) }, '-',
+          { label: 'All unreads', icon: <Inbox size={16} />, keys: '⌘⇧A', run: () => go({ view: 'unreads' }) }, { label: 'Preferences', icon: <Settings size={16} />, keys: '⌘,', run: () => dispatchEvent(new Event('open-settings')) },
+        ]} />}><Settings size={18} /></Drop>
         <Tip text="New message" keys="⌘N" side="bottom"><button className="side-tool" aria-label="New message" onClick={() => dispatchEvent(new Event('open-quick'))}><SquarePen size={18} /></button></Tip>
       </header>
       <button className="side-find" onClick={() => dispatchEvent(new Event('open-quick'))}><TextSearch size={15} /><span>Find a conversation</span></button>
-      <div className="side-list scroller">
+      <div className="side-scroll">
+      <Mentions list={list} />
+      <div className="side-list scroller" ref={list}>
         <section className="group top">
           {top('threads', 'Threads', <MessageCircleMore size={16} />, counts.threads > 0 && <span className="count">{counts.threads}</span>, counts.threads > 0)}
           {top('tasks', 'Tasks', <ListTodo size={16} />, tasks > 0 && <span className="count">{tasks}</span>)}
@@ -201,6 +247,7 @@ export function Sidebar() {
             })}
           </Group>)}
       </div>
+      </div>
     </nav>
   )
 }
@@ -211,13 +258,18 @@ export function Rail() {
   const route = useRoute()
   const counts = useCounts()
   const name = boardName(board)
-  const tab = (on: boolean, label: string, icon: ReactNode, to: () => void, badge = 0) => (
-    <button className={`rail-tab ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined} aria-label={badge ? `${label}, ${badge} new` : label} onClick={to}><span className="rail-icon">{icon}{badge > 0 && <span className="rail-badge">{badge > 99 ? '99+' : badge}</span>}</span><span>{label}</span></button>
+  const tab = (on: boolean, label: string, icon: ReactNode, to: () => void, badge = 0, dot = false, where = '') => (
+    <button className={`rail-tab ${on ? 'on' : ''} ${where}`} aria-current={on ? 'page' : undefined} aria-label={badge ? `${label}, ${badge} new` : label} onClick={to}><span className="rail-icon">{icon}{badge > 0 && <span className="rail-badge">{badge > 99 ? '99+' : badge}</span>}{badge === 0 && dot && <i className="rail-dot" title="Something new" />}</span><span>{label}</span></button>
   )
   const me = board.me
   const person = board.person
-  const homeView = ['c', 'home', 'threads', 'drafts', 'tasks', 'unreads', 'browse', 'search'].includes(route.view)
-  const more: Item[] = [{ heading: 'More' }, { label: 'Unreads', detail: 'Everything new, channel by channel', tone: 'plum', icon: <Inbox size={20} />, run: () => go({ view: 'unreads' }) }, { label: 'Tasks', detail: 'What’s ready, claimed, waiting, and held', tone: 'plum', icon: <ListTodo size={20} />, run: () => go({ view: 'tasks' }) }, { label: 'Channels', detail: 'Browse every channel on the board', tone: 'plum', icon: <Hash size={20} />, run: () => go({ view: 'browse' }) }, { label: 'Threads', detail: 'The conversations you follow', tone: 'plum', icon: <MessageSquareText size={20} />, run: () => go({ view: 'threads' }) }, { label: 'Drafts & sent', detail: 'Unsent, scheduled, and sent messages', tone: 'plum', icon: <SendHorizontal size={20} />, run: () => go({ view: 'drafts' }) }]
+  const homeView = ['c', 'home', 'threads', 'drafts', 'unreads', 'browse', 'search'].includes(route.view)
+  const news = Object.keys(counts.unread).some((path) => !prefs.muted.includes(path))
+  const held = Object.values(board.messages).some((m) => isTask(m) && !m.deleted && m.task.state === 'blocked')
+  const quiet = prefs.quietUntil > new Date().toISOString()
+  const pause = (until: Date) => { setPrefs({ quietUntil: until.toISOString() }); toast(`Notifications are paused until ${until.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`) }
+  const inAWhile = (minutes: number) => new Date(Date.now() + minutes * 60_000)
+  const morning = () => { const date = new Date(); date.setDate(date.getDate() + 1); date.setHours(9, 0, 0, 0); return date }
   const switchTo = (profile: string | null) => void setProfile(profile ? { name: profile } : null)
   const profiles = [...new Set(Object.keys(board.actors).flatMap((id) => (person && id.startsWith(`${person.actor}+`) ? [id.slice(person.actor.length + 1)] : [])))]
   return (
@@ -226,14 +278,18 @@ export function Rail() {
         {boardNames.map((one, i) => (
           <Tip key={i} text={i === boardIndex ? name : one || 'Board'} side="right"><a className={`rail-board ${i === boardIndex ? 'on' : ''}`} href={i === 0 ? '/' : `/${i}`} aria-label={one || name} onClick={(event) => i === boardIndex && (event.preventDefault(), go({ view: 'home' }))}>{(i === boardIndex ? name : one || 'B').split(/[\s.-]+/).slice(0, 2).map((word) => word[0]?.toUpperCase()).join('')}</a></Tip>))}
       </div>
-      {tab(homeView, 'Home', <House size={20} fill={homeView ? 'currentColor' : 'none'} />, () => (prefs.recent[0] ? openChannel(prefs.recent[0]) : go({ view: 'home' })))}
-      {tab(route.view === 'agents', 'Agents', <Bot size={20} />, () => go({ view: 'agents' }))}
+      {tab(homeView, 'Home', <House size={20} fill={homeView ? 'currentColor' : 'none'} />, () => (prefs.recent[0] ? openChannel(prefs.recent[0]) : go({ view: 'home' })), 0, news)}
       {tab(route.view === 'activity', 'Activity', <Bell size={20} fill={route.view === 'activity' ? 'currentColor' : 'none'} />, () => go({ view: 'activity' }), counts.activity)}
-      {tab(route.view === 'later', 'Later', <Bookmark size={20} fill={route.view === 'later' ? 'currentColor' : 'none'} />, () => go({ view: 'later' }))}
-      <Drop beside className="rail-tab rail-dots" label="More" content={<Menu items={more} />} pop="rich"><span className="rail-icon"><Ellipsis size={20} /></span><span>More</span></Drop>
+      {tab(route.view === 'files', 'Files', <FilesIcon size={20} />, () => go({ view: 'files' }), 0, false, 'wide-only')}
+      {tab(route.view === 'tasks', 'Tasks', <CircleCheck size={20} />, () => go({ view: 'tasks' }), 0, held, 'wide-only')}
+      {tab(route.view === 'agents', 'Agents', <Bot size={20} />, () => go({ view: 'agents' }))}
+      {tab(route.view === 'later', 'Later', <Bookmark size={20} fill={route.view === 'later' ? 'currentColor' : 'none'} />, () => go({ view: 'later' }), 0, false, 'phone-only')}
       <span className="rail-more-at">{tab(false, 'Search', <Search size={20} />, () => dispatchEvent(new Event('open-quick')))}</span>
       <span className="grow" />
       <Drop beside className="rail-add" label="Create new" content={<Menu items={[{ heading: 'Create' }, { label: 'Message', detail: 'Write in a channel', tone: 'violet', icon: <SquarePen size={20} />, keys: '⌘N', run: () => dispatchEvent(new Event('open-quick')) }, { label: 'Task', detail: 'Hand work to an agent or a person', tone: 'green', icon: <ListTodo size={20} />, run: () => dispatchEvent(new Event('new-task')) }, { label: 'Channel', detail: 'Start a conversation by topic', tone: 'gray', icon: <Hash size={20} />, run: () => void newChannel() }, { label: 'Section', detail: 'Group channels your way', tone: 'blue', icon: <ChevronRight size={20} />, run: () => void newSection() }]} />} pop="rich"><Plus size={20} className="when-shut" /><X size={20} className="when-open" /></Drop>
+      <Drop beside className={`rail-add rail-moon ${quiet ? 'quiet' : ''}`} label={quiet ? 'Notifications are paused' : 'Pause notifications'} content={<Menu items={prefs.notify
+        ? [{ heading: quiet ? `Paused until ${new Date(prefs.quietUntil).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'Pause notifications' }, ...(quiet ? [{ label: 'Resume notifications', run: () => setPrefs({ quietUntil: '' }) }, '-' as const] : []), { label: 'For 30 minutes', run: () => pause(inAWhile(30)) }, { label: 'For 1 hour', run: () => pause(inAWhile(60)) }, { label: 'For 2 hours', run: () => pause(inAWhile(120)) }, { label: 'Until tomorrow', run: () => pause(morning()) }]
+        : [{ heading: 'Notifications are off' }, { label: 'Preferences', icon: <Settings size={16} />, run: () => dispatchEvent(new Event('open-settings')) }]} />}><Moon size={18} fill={quiet ? 'currentColor' : 'none'} /></Drop>
       {me && (
         <Drop beside className="rail-me" label="You" pop="me-menu" content={<>
           <div className="me-head"><Avatar actor={me} id={me.actor} size={40} /><span><b>{me.name}</b><span className="dim">{me.via ? `${me.via.name}’s agent` : `@${me.handle}`}</span></span></div>

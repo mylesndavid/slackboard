@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { AtSign, Bell, BellOff, Hash, MessageSquareText, Search, Star, X } from 'lucide-react'
+import { AtSign, Bell, BellOff, MessageSquareText, Search, Star, X } from 'lucide-react'
 import { useBoard } from '../data/board.ts'
 import { getPrefs, setPrefs, toggled, usePrefs } from '../data/prefs.ts'
 import { isTask, nameOf, stateNow } from '../vendor/store.ts'
 import { Avatar, Tip, useNow } from './bits.tsx'
+import { ChannelIcon } from './bits-board.tsx'
 import { members } from './channel.tsx'
 import { StatePill } from './task.tsx'
 import { ago, many, plain } from './words.ts'
@@ -61,7 +62,7 @@ export function DetailsPane({ channel }: { channel: string }) {
   const muted = prefs.muted.includes(channel)
   return (
     <aside className="side-pane" aria-label="Channel details">
-      <header className="pane-head"><div className="head-row"><h2><Hash size={18} />{channel}</h2><span className="grow" /><Tip text="Close" side="bottom"><button className="icon-button" aria-label="Close details" onClick={() => tweak({ details: false })}><X size={20} /></button></Tip></div>
+      <header className="pane-head"><div className="head-row"><h2><ChannelIcon channel={channel} size={18} />{channel}</h2><span className="grow" /><Tip text="Close" side="bottom"><button className="icon-button" aria-label="Close details" onClick={() => tweak({ details: false })}><X size={20} /></button></Tip></div>
         <div className="tabs" role="tablist">{[['about', 'About'], ['people', `People ${people.length}`]].map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id!)}>{label}</button>)}</div></header>
       <div className="scroller"><div className="profile">
         {tab === 'about' ? <>

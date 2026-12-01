@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MessageView } from '@vercel/board'
-import { activity, followedThreads, parseSearch, quickScore, searchMatches, unreads } from '../src/data/derive.ts'
+import { activity, followedThreads, isPrivate, parseSearch, quickScore, searchMatches, unreads } from '../src/data/derive.ts'
 import { initialState, type State } from '../src/vendor/store.ts'
 
 const me = { actor: 'x:user:riley', handle: 'riley' }
@@ -56,4 +56,13 @@ describe('search', () => {
     expect(b!).toBeGreaterThan(c!)
     expect(d).toBeNull()
   })
+})
+
+describe('private channels', () => {
+  const grant = (kind: string, can: Record<string, 'all' | string[]>) => ({ principals: [{ kind }], can }) as never
+  it('are those everyone’s nearest grant closes', () => {
+    const grants = [grant('all-users', { '*': 'all' }), grant('everyone', { 'people/': [] }), grant('everyone', { 'people/open': ['read'] })]
+    expect(['people/hiring', 'people', 'people/open', 'peoples', 'general'].map((one) => isPrivate(one, grants))).toEqual([true, true, false, false, false])
+  })
+  it('aren’t said where no grant names everyone', () => expect(isPrivate('a', [grant('all-users', { a: [] })])).toBe(false))
 })

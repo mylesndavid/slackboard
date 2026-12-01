@@ -115,6 +115,8 @@ export async function boot() {
     void team.schemas().then((schemas) => set((s) => ({ ...s, schemas })), () => {})
     void loadSchedules()
     void loadTasks()
+    // Whoever manages the board may list its grants, which say what's private. For anyone else, nothing does.
+    void team.grants().then((items) => set((s) => ({ ...s, grants: { is: 'here', items } })), () => set((s) => ({ ...s, grants: { is: 'failed', why: '' } })))
   } catch (error) {
     set((s) => ({ ...s, failed: said(error) }) as Page)
   }
@@ -381,7 +383,7 @@ export function markAllRead() {
 /** A browser notification for a new message that mentions you, when you asked for them. */
 onLive((message) => {
   const me = state.me
-  if (!me || !getPrefs().notify || !document.hidden || message.by.actor === me.actor || !mentionsMe(message.text, { id: me.actor, handle: me.handle })) return
+  if (!me || !getPrefs().notify || getPrefs().quietUntil > new Date().toISOString() || !document.hidden || message.by.actor === me.actor || !mentionsMe(message.text, { id: me.actor, handle: me.handle })) return
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   const notice = new Notification(`${message.author?.name ?? 'Someone'} in #${message.channel}`, { body: message.text.slice(0, 160), tag: message.id })
   notice.onclick = () => {
