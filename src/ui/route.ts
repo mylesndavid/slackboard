@@ -49,7 +49,7 @@ export const openChannel = (channel: string, more: Partial<Route> = {}) => go({ 
 export const openThread = (message: { id: string; re: string | null; channel: string }) => {
   const now = getRoute()
   const thread = message.re ?? message.id
-  if (now.view === 'c' && now.channel !== message.channel) openChannel(message.channel, { thread })
+  if ((now.view === 'c' || ['activity', 'later', 'agents'].includes(now.view)) && now.channel !== message.channel) openChannel(message.channel, { thread })
   else tweak({ thread, profile: null, details: false, message: null })
 }
 /** Shows a message where it is. */

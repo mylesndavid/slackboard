@@ -1,6 +1,6 @@
 import { copy } from '../data/safe.ts'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, Bell, BellOff, ChevronDown, FileText, Hash, Info, ListTodo, MessageSquareText, Pin, Plus, Star, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bell, BellOff, ChevronDown, FileText, Hash, Info, ListTodo, MessageSquareText, Pin, Plus, Star, Users, X } from 'lucide-react'
 import type { MessageView } from '@vercel/board'
 import { createChannel, hasOlder, loadChannel, loadOlder, loadThread, markRead, markThreadRead, send, toast, useBoard, type Page } from '../data/board.ts'
 import { follows as followsThread, readThrough } from '../data/derive.ts'
@@ -145,7 +145,7 @@ export function rowsOf(messages: { message: MessageView; thread: ChannelThread |
 }
 
 /** Rows under their days, so a day's divider stays at the top only while its messages do. */
-function Rows({ rows, inThread = false, flash }: { rows: Row[]; inThread?: boolean; flash: string | null }) {
+function Rows({ rows, inThread = false, flash, jump }: { rows: Row[]; inThread?: boolean; flash: string | null; jump?: (to: string) => void }) {
   const days: Row[][] = []
   for (const row of rows) {
     if (days.length === 0 || (row.kind === 'day' && row.at)) days.push([])
@@ -154,7 +154,7 @@ function Rows({ rows, inThread = false, flash }: { rows: Row[]; inThread?: boole
   return days.map((list) => (
     <div className="day" key={list[0]!.key}>
       {list.map((row) =>
-        row.kind === 'day' ? <DayDivider key={row.key} at={row.at || undefined} isNew={row.isNew} />
+        row.kind === 'day' ? <DayDivider key={row.key} at={row.at || undefined} isNew={row.isNew} jump={jump} />
         : row.kind === 'pending' ? <PendingMessage key={row.key} post={row.post} follows={row.follows} />
         : <Message key={row.key} message={row.message} follows={row.follows} inThread={inThread} summary={row.thread?.summary} flash={flash === row.message.id} />)}
     </div>
@@ -195,6 +195,7 @@ function Timeline({ channel, handle }: { channel: string; handle: { current: Com
   const older = hasOlder(channel)
   const onScroll = () => {
     scroll.onScroll()
+    look()
     if (scroll.ref.current!.scrollTop > 200 || loading.current || !older || state !== 'here') return
     loading.current = true
     void loadOlder(channel).finally(() => (loading.current = false))
@@ -207,6 +208,31 @@ function Timeline({ channel, handle }: { channel: string; handle: { current: Com
       void loadOlder(channel).finally(() => (loading.current = false))
     }
   }, [roots.length, state, older])
+  /** Reads back far enough, then shows the first message from that time on. */
+  const jump = async (to: string) => {
+    if (to === 'end') return scroll.toEnd()
+    scroll.leaveEnd()
+    for (let i = 0; i < 60 && hasOlder(channel); i++) {
+      const first = scroll.ref.current?.querySelector<HTMLElement>('.message[data-at]')?.dataset.at
+      if (to !== 'start' && first && first < to) break
+      await loadOlder(channel)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    }
+    const all = [...(scroll.ref.current?.querySelectorAll<HTMLElement>('.message[data-at]') ?? [])]
+    const row = to === 'start' ? null : all.find((one) => one.dataset.at! >= to)
+    if (row) void row.scrollIntoView({ block: 'start' })
+    else scroll.ref.current?.scrollTo({ top: 0 })
+  }
+  // What's new and above what you see.
+  const through = opened.current.through ?? ''
+  const fresh = roots.filter(({ message }) => message.createdAt > through && message.by.actor !== me.actor)
+  const [above, setAbove] = useState(false)
+  const [waved, setWaved] = useState('')
+  const look = () => {
+    const line = scroll.ref.current?.querySelector('.divider.new')
+    setAbove(!!line && line.getBoundingClientRect().bottom < scroll.ref.current!.getBoundingClientRect().top)
+  }
+  useEffect(look, [rows.length])
   const editLast = () => {
     const mine = roots.findLast(({ message }) => message.by.actor === me.actor && !message.deleted)
     if (mine) startEdit(mine.message.id)
@@ -220,9 +246,10 @@ function Timeline({ channel, handle }: { channel: string; handle: { current: Com
           {(state === undefined || state === 'loading') && roots.length === 0 && <Skeleton />}
           {state === 'failed' && <div className="empty"><h2>This channel didn’t load</h2><button className="button" onClick={() => void loadChannel(channel)}>Try again</button></div>}
           {older && state === 'here' && <div className="older dim">Loading older messages…</div>}
-          <Rows rows={rows} flash={flash} />
+          <Rows rows={rows} flash={flash} jump={(to) => void jump(to)} />
         </div>
       </div>
+      {above && waved !== channel && fresh.length > 0 && <div className="new-bar"><button onClick={() => { scroll.leaveEnd(); void scroll.ref.current?.querySelector('.divider.new')?.scrollIntoView({ block: 'start' }) }}><ArrowUp size={14} />{many(fresh.length, 'new message')} since {shortWhen(fresh[0]!.message.createdAt)}</button><button aria-label="Dismiss" onClick={() => setWaved(channel)}><X size={14} /></button></div>}
       {!scroll.end && <button className="to-end" onClick={() => { scroll.toEnd(); markRead(channel) }}><ArrowDown size={14} />Jump to latest</button>}
       <div className="composer-at"><Composer key={channel} channel={channel} placeholder={`Message #${channel}`} autoFocus={innerWidth > 760} handle={handle} onEmptyUp={editLast} onSent={scroll.toEnd} /></div>
     </>

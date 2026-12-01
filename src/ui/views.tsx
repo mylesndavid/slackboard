@@ -17,6 +17,13 @@ import { go, openChannel, openMessage, openThread, tweak, useRoute } from './rou
 function Pane({ title, tools, tabs, children }: { title: ReactNode; tools?: ReactNode; tabs?: ReactNode; children: ReactNode }) {
   return <main className="pane"><header className="pane-head"><div className="head-row"><h1>{title}</h1><span className="grow" />{tools}</div>{tabs}</header><div className="scroller page">{children}</div></main>
 }
+/** A view whose list stands where the sidebar does, beside what's picked from it. */
+function ListPane({ title, tools, tabs, children }: { title: ReactNode; tools?: ReactNode; tabs?: ReactNode; children: ReactNode }) {
+  return <nav className="sidebar list-pane" aria-label={String(title)}><header className="pane-head"><div className="head-row"><h1>{title}</h1><span className="grow" />{tools}</div>{tabs}</header><div className="side-list scroller">{children}</div></nav>
+}
+/** Shows a message beside the list it was picked from. */
+const pickFrom = (message: { id: string; re: string | null; channel: string }) => tweak({ channel: message.channel, thread: message.re, message: message.id, profile: null, details: false, tab: 'messages' })
+
 const Empty = ({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) => <div className="empty tall">{icon}<h2>{title}</h2><p>{children}</p></div>
 
 export function Threads() {
@@ -47,6 +54,7 @@ const KINDS = [['all', 'All'], ['mention', 'Mentions'], ['thread', 'Threads'], [
 export function Activity() {
   const board = useBoard()
   const prefs = usePrefs()
+  const route = useRoute()
   const [kind, setKind] = useState<string>('all')
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [through] = useState(prefs.activityRead)
@@ -62,18 +70,18 @@ export function Activity() {
     }
   }
   return (
-    <Pane title="Activity" tools={<label className="switch"><span>Unreads</span><input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} /><i /></label>}
+    <ListPane title="Activity" tools={<label className="switch"><span>Unreads</span><input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} /><i /></label>}
       tabs={<div className="tabs" role="tablist">{KINDS.map(([id, label]) => <button key={id} role="tab" aria-selected={kind === id} className={kind === id ? 'on' : ''} onClick={() => setKind(id)}>{label}</button>)}</div>}>
       {items.length === 0 ? <Empty icon={<Bell size={44} strokeWidth={1.4} />} title="You’re all caught up">Mentions, replies, reactions, and tasks that need you show up here.</Empty> : items.slice(0, 100).map((one) => {
         const [icon, words] = what(one)
         const by = one.kind === 'reaction' ? one.by : one.message.by.actor
         return (
-          <button key={one.id} className={`activity ${one.at > through ? 'fresh' : ''}`} onClick={() => openMessage(one.message)}>
+          <button key={one.id} className={`activity ${one.at > through ? 'fresh' : ''} ${route.message === one.message.id || (route.thread === (one.message.re ?? '') && route.channel === one.message.channel && one.message.re) ? 'on' : ''}`} onClick={() => pickFrom(one.message)}>
             <div className="activity-top">{icon}<span>{words}</span><time>{shortWhen(one.at)}</time></div>
             <div className="activity-body"><Avatar actor={board.actors[by]} id={by} size={32} /><span><b>{board.actors[by]?.name ?? nameOf(board, by)}</b><span className="activity-text">{one.kind === 'reaction' ? <>reacted with <Emoji name={one.emoji} /> to “{plain(one.message.text, namesOfActors(board.actors)).slice(0, 90)}”</> : one.kind === 'task' && isTask(one.message) ? (one.message.task.blocked?.reason ?? one.message.task.result ?? one.message.task.reason ?? plain(one.message.text)) : plain(one.message.text, namesOfActors(board.actors)).slice(0, 200)}</span></span></div>
           </button>)
       })}
-    </Pane>
+    </ListPane>
   )
 }
 
@@ -84,14 +92,14 @@ export function Later() {
   const list = prefs.saved.filter((one) => !!one.done === (tab === 'done'))
   useEffect(() => { for (const one of list) if (!board.messages[one.id]) void loadThread(one.id) }, [list.length])
   return (
-    <Pane title="Later" tabs={<div className="tabs" role="tablist">{[['now', `In progress ${prefs.saved.filter((one) => !one.done).length}`], ['done', 'Completed']].map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id!)}>{label}</button>)}</div>}>
+    <ListPane title="Later" tabs={<div className="tabs" role="tablist">{[['now', `In progress ${prefs.saved.filter((one) => !one.done).length}`], ['done', 'Completed']].map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id!)}>{label}</button>)}</div>}>
       {list.length === 0 ? <Empty icon={<Bookmark size={44} strokeWidth={1.4} />} title={tab === 'now' ? 'Nothing saved' : 'Nothing completed'}>Save a message to come back to it. What you save is yours and stays in this browser.</Empty> : list.map((one) => {
         const message = seen(board, one.id)
-        return message && <Found key={one.id} message={message} actions={<>
+        return message && <Found key={one.id} message={message} pick={pickFrom} actions={<>
           <Tip text={one.done ? 'Move back' : 'Mark complete'}><button className="icon-button" aria-label={one.done ? 'Move back' : 'Mark complete'} onClick={() => setPrefs((p) => ({ saved: p.saved.map((other) => (other.id === one.id ? { ...other, done: !one.done } : other)) }))}><Check size={17} /></button></Tip>
           <Tip text="Remove"><button className="icon-button" aria-label="Remove from Later" onClick={() => toggleSaved(one.id)}><X size={17} /></button></Tip></>} />
       })}
-    </Pane>
+    </ListPane>
   )
 }
 
@@ -147,19 +155,19 @@ export function Agents() {
   const row = ({ id, actor, last }: (typeof all)[number]) => {
     const work = Object.values(board.messages).find((m) => isTask(m) && !m.deleted && stateNow(m.task, now) === 'claimed' && m.task.claim?.actor === id)
     return (
-      <button key={id} className="agent-row" onClick={() => tweak({ profile: id, thread: null })}>
+      <button key={id} className="agent-row" onClick={() => tweak({ profile: id, thread: null, details: false, message: null, ...(last ? { channel: last.channel } : {}) })}>
         <Avatar actor={actor} id={id} size={40} /><span className="grow"><span className="agent-name"><b>{actor.name}</b>{actor.via && <span className="dim">{actor.via.name}’s agent</span>}{work && <StatePill state="claimed" />}</span><span className="dim agent-last">{work ? plain(work.text) : last ? plain(last.text, namesOfActors(board.actors)) : 'Not heard from lately'}</span></span><time className="dim">{last && shortWhen(last.createdAt)}</time>
       </button>)
   }
   const agents = all.filter((one) => one.actor.kind === 'agent')
   const people = all.filter((one) => one.actor.kind !== 'agent')
   return (
-    <Pane title="Agents and people">
+    <ListPane title="Agents">
       <label className="find"><Search size={17} /><input placeholder="Find an agent or a person" value={typed} onChange={(event) => setTyped(event.target.value)} /></label>
       {agents.length > 0 && <><h3 className="list-heading">Agents<span className="dim">{agents.length}</span></h3>{agents.map(row)}</>}
       {people.length > 0 && <><h3 className="list-heading">People<span className="dim">{people.length}</span></h3>{people.map(row)}</>}
       {all.length === 0 && <div className="empty">No one by that name.</div>}
-    </Pane>
+    </ListPane>
   )
 }
 

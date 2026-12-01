@@ -7,7 +7,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { Placeholder } from '@tiptap/extensions'
 import { PluginKey } from '@tiptap/pm/state'
 import Suggestion, { type SuggestionOptions, type SuggestionProps } from '@tiptap/suggestion'
-import { AtSign, Bold, ChevronDown, Clock, Code, FileText, Hash, Italic, Link2, List, ListOrdered, ListTodo, Paperclip, Plus, SendHorizontal, Smile, SquareCode, Strikethrough, TextQuote, Type, X } from 'lucide-react'
+import { AtSign, Bold, ChevronDown, Clock, Code, FileText, Hash, Italic, Link2, List, ListOrdered, ListTodo, Paperclip, Plus, SendHorizontal, Smile, SquareCode, Strikethrough, TextQuote, CaseSensitive, X } from 'lucide-react'
 import { getState, send, toast } from '../data/board.ts'
 import { getPrefs, setPrefs, usePrefs } from '../data/prefs.ts'
 import { fromMarkdown, toMarkdown, type Node } from '../data/rich.ts'
@@ -332,7 +332,7 @@ export function Composer({ channel, re = null, placeholder, autoFocus, onEmptyUp
           ...(re ? [] : [{ label: 'Send as a task', icon: <ListTodo size={16} />, checked: asTask, run: () => setAsTask(!asTask) }]),
           { label: 'Code block', icon: <SquareCode size={16} />, run: () => editor.chain().focus().toggleCodeBlock().run() },
         ]} />}><Plus size={18} /></Drop>
-        <Tip text={prefs.toolbar ? 'Hide formatting' : 'Show formatting'}><button className={`tool ${prefs.toolbar ? 'under' : ''}`} aria-label="Formatting" aria-pressed={prefs.toolbar} onClick={() => setPrefs({ toolbar: !getPrefs().toolbar })}><Type size={17} /></button></Tip>
+        <Tip text={prefs.toolbar ? 'Hide formatting' : 'Show formatting'}><button className={`tool ${prefs.toolbar ? 'under' : ''}`} aria-label="Formatting" aria-pressed={prefs.toolbar} onClick={() => setPrefs({ toolbar: !getPrefs().toolbar })}><CaseSensitive size={20} /></button></Tip>
         <Drop className="tool" label="Emoji" above content={<EmojiPicker pick={(one) => editor.chain().focus().insertContent(one.char).run()} />}><Smile size={18} /></Drop>
         <Tip text="Mention someone"><button className="tool" aria-label="Mention someone" onClick={() => editor.chain().focus().insertContent(editor.isEmpty || /\s$/.test(text) ? '@' : ' @').run()}><AtSign size={18} /></button></Tip>
         <span className="grow" />

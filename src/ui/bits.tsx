@@ -76,7 +76,7 @@ function useLayer(onClose: () => void) {
 }
 
 export type Anchor = DOMRect | { x: number; y: number }
-export function Popover({ anchor, onClose, children, align = 'start', className = '', above = false }: { anchor: Anchor; onClose: () => void; children: ReactNode; align?: 'start' | 'end'; className?: string; above?: boolean }) {
+export function Popover({ anchor, onClose, children, align = 'start', className = '', above = false, beside = false }: { anchor: Anchor; onClose: () => void; children: ReactNode; align?: 'start' | 'end'; className?: string; above?: boolean; beside?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden', left: 0, top: 0 })
   useLayer(onClose)
@@ -86,6 +86,7 @@ export function Popover({ anchor, onClose, children, align = 'start', className 
     let left = align === 'end' ? rect.right - box.width : rect.left
     let top = above ? rect.top - box.height - 6 : rect.bottom + 6
     if (!above && top + box.height > innerHeight - 8) top = rect.top - box.height - 6
+    if (beside && innerWidth > 760) [left, top] = [rect.right + 14, rect.top + rect.height / 2 - box.height / 2]
     left = Math.max(8, Math.min(left, innerWidth - box.width - 8))
     top = Math.max(8, Math.min(top, innerHeight - box.height - 8))
     setStyle({ left, top })
@@ -99,7 +100,7 @@ export function Popover({ anchor, onClose, children, align = 'start', className 
     </Close>, document.body)
 }
 
-export type Item = { label: string; icon?: ReactNode; keys?: string; danger?: boolean; checked?: boolean; disabled?: boolean; run?: () => void; sub?: Item[] } | '-' | { heading: string }
+export type Item = { label: string; icon?: ReactNode; detail?: string; tone?: string; keys?: string; danger?: boolean; checked?: boolean; disabled?: boolean; run?: () => void; sub?: Item[] } | '-' | { heading: string }
 export function Menu({ items, label }: { items: Item[]; label?: string }) {
   const close = useClose()
   const [inside, setInside] = useState<Item[] | null>(null)
@@ -116,8 +117,8 @@ export function Menu({ items, label }: { items: Item[]; label?: string }) {
       {(inside ?? items).map((item, i) =>
         item === '-' ? <hr key={i} /> : 'heading' in item ? <div key={i} className="menu-heading">{item.heading}</div> : (
           <button key={i} role="menuitem" disabled={item.disabled} className={item.danger ? 'danger' : ''} onClick={() => { if (item.sub) return setInside(item.sub); close(); item.run?.() }}>
-            {item.icon !== undefined && <span className="menu-icon">{item.icon}</span>}
-            <span className="grow">{item.label}</span>
+            {item.icon !== undefined && <span className={`menu-icon ${item.tone ? `tone tone-${item.tone}` : ''}`}>{item.icon}</span>}
+            <span className="grow">{item.label}{item.detail && <span className="menu-detail">{item.detail}</span>}</span>
             {item.checked && <span>✓</span>}
             {item.sub && <span className="dim">›</span>}
             {item.keys && <kbd>{item.keys}</kbd>}
@@ -128,12 +129,12 @@ export function Menu({ items, label }: { items: Item[]; label?: string }) {
 }
 
 /** A button that opens a menu or anything else under it. */
-export function Drop({ children, content, className = '', label, align, above, pop }: { children: ReactNode; content: ReactNode | ((close: () => void) => ReactNode); className?: string; label?: string; align?: 'start' | 'end'; above?: boolean; pop?: string }) {
+export function Drop({ children, content, className = '', label, align, above, beside, pop }: { children: ReactNode; content: ReactNode | ((close: () => void) => ReactNode); className?: string; label?: string; align?: 'start' | 'end'; above?: boolean; beside?: boolean; pop?: string }) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   return (
     <>
       <button className={`${className} ${anchor ? 'open' : ''}`} aria-label={label} aria-haspopup="true" aria-expanded={!!anchor} onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}>{children}</button>
-      {anchor && <Popover anchor={anchor} onClose={() => setAnchor(null)} {...(align ? { align } : {})} {...(above ? { above } : {})} {...(pop ? { className: pop } : {})}>{typeof content === 'function' ? content(() => setAnchor(null)) : content}</Popover>}
+      {anchor && <Popover anchor={anchor} onClose={() => setAnchor(null)} {...(align ? { align } : {})} {...(above ? { above } : {})} {...(beside ? { beside } : {})} {...(pop ? { className: pop } : {})}>{typeof content === 'function' ? content(() => setAnchor(null)) : content}</Popover>}
     </>
   )
 }
@@ -144,7 +145,7 @@ export function Modal({ title, onClose, children, footer, className = '' }: { ti
   // Where there's something to write, it's there; else on the way forward, and never on Close first.
   useEffect(() => {
     const box = ref.current!
-    ;(box.querySelector<HTMLElement>('[data-autofocus]') ?? box.querySelector<HTMLElement>('.modal-body :is(input, textarea)') ?? box.querySelector<HTMLElement>('footer button, .modal-body button, header button'))?.focus()
+    ;(box.querySelector<HTMLElement>('[data-autofocus]') ?? box.querySelector<HTMLElement>('.modal-body :is(input, textarea)') ?? box.querySelector<HTMLElement>('.modal-body button, footer button') ?? box.querySelector<HTMLElement>('header button'))?.focus()
   }, [])
   const trap = (event: React.KeyboardEvent) => {
     if (event.key !== 'Tab') return

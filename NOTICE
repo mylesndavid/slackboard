@@ -3,3 +3,7 @@ Not affiliated with, endorsed by, or sponsored by Slack Technologies, Salesforce
 
 src/vendor/ and parts of src/data/ and server/ are adapted from vercel/board
 (https://github.com/vercel/board), Copyright Vercel, Inc., licensed under the Apache License 2.0.
+
+The built page includes the Lato typeface (SIL Open Font License 1.1, licenses/Lato-OFL.txt),
+Lucide icons (ISC, licenses/lucide.txt), and React, Tiptap, react-markdown and gemoji (MIT).
+Emoji are drawn by your system's own font.

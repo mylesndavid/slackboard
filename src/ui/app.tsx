@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Clock, Hash, Keyboard, Menu as MenuIcon, PanelLeft, Search, X } from 'lucide-react'
-import { boot, boardNames, dismiss, loadTasks, markAllRead, markRead, useBoard } from '../data/board.ts'
+import { ArrowLeft, ArrowRight, Bell as BellIcon, Bookmark, Bot, Clock, Hash, Keyboard, Laptop, Menu as MenuIcon, MessageSquareText, Moon, Palette, PanelLeft, Search, Sun, X } from 'lucide-react'
+import { boot, boardNames, dismiss, loadTasks, markAllRead, markRead, toast, useBoard } from '../data/board.ts'
 import { quickScore, unreads } from '../data/derive.ts'
 import { getPrefs, setPrefs, usePrefs } from '../data/prefs.ts'
 import { Asker, Avatar, covered, Drop, Menu, Modal, Tip } from './bits.tsx'
@@ -91,17 +91,25 @@ const KEYS: [string, [string, string][]][] = [
 ]
 const Keys = ({ onClose }: { onClose: () => void }) => <Modal title="Keyboard shortcuts" onClose={onClose} className="keys">{KEYS.map(([title, rows]) => <section key={title}><h3>{title}</h3>{rows.map(([what, keys]) => <div key={what}><span>{what}</span><kbd>{keys}</kbd></div>)}</section>)}</Modal>
 
+const SETTINGS = [['look', 'Themes', Palette], ['messages', 'Messages', MessageSquareText], ['notify', 'Notifications', BellIcon], ['channels', 'Channels', Hash]] as const
 function Settings({ onClose }: { onClose: () => void }) {
   const prefs = usePrefs()
-  const pick = <K extends 'theme' | 'density'>(key: K, all: [typeof prefs[K], string][]) => <div className="segments">{all.map(([value, label]) => <button key={value} className={prefs[key] === value ? 'on' : ''} aria-pressed={prefs[key] === value} onClick={() => setPrefs({ [key]: value })}>{label}</button>)}</div>
+  const [page, setPage] = useState<string>('look')
+  const modes = [['light', 'Light', Sun], ['dark', 'Dark', Moon], ['system', 'System', Laptop]] as const
   return (
     <Modal title="Preferences" onClose={onClose} className="settings">
-      <section><h3>Colour mode</h3>{pick('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']])}</section>
-      <section><h3>Sidebar</h3><div className="palettes">{Object.entries(PALETTES).map(([id, one]) => <button key={id} className={prefs.palette === id ? 'on' : ''} aria-pressed={prefs.palette === id} onClick={() => setPrefs({ palette: id })}><span style={{ background: one.rail }}><i style={{ background: one.on }} /></span>{one.name}</button>)}</div></section>
-      <section><h3>Message density</h3>{pick('density', [['clean', 'Clean'], ['compact', 'Compact']])}</section>
-      <section><h3>Writing</h3><label className="check"><input type="checkbox" checked={prefs.toolbar} onChange={(event) => setPrefs({ toolbar: event.target.checked })} />Show formatting above the message box</label><label className="check"><input type="checkbox" checked={prefs.clock24} onChange={(event) => setPrefs({ clock24: event.target.checked })} />24-hour clock</label></section>
-      {prefs.left.length > 0 && <section><h3>Hidden channels</h3>{prefs.left.map((path) => <div key={path} className="setting-row"><span>#{path}</span><button className="button small" onClick={() => setPrefs((p) => ({ left: p.left.filter((one) => one !== path) }))}>Show</button></div>)}</section>}
-      <p className="dim fine">What you’ve read, saved and drafted stays in this browser. Nothing is sent anywhere but your board.</p>
+      <nav className="settings-nav" aria-label="Preferences">{SETTINGS.map(([id, label, Icon]) => <button key={id} className={page === id ? 'on' : ''} aria-current={page === id} onClick={() => setPage(id)}><Icon size={16} />{label}</button>)}</nav>
+      <div className="settings-page">
+        {page === 'look' && <>
+          <section><h3>Colour mode</h3><p>Light, dark, or as your computer is set.</p><div className="cards">{modes.map(([id, label, Icon]) => <button key={id} className={`card ${prefs.theme === id ? 'on' : ''}`} aria-pressed={prefs.theme === id} onClick={() => setPrefs({ theme: id })}><Icon size={17} />{label}</button>)}</div></section>
+          <section><h3>Sidebar colour</h3><div className="cards">{Object.entries(PALETTES).map(([id, one]) => <button key={id} className={`card swatch ${prefs.palette === id ? 'on' : ''}`} aria-pressed={prefs.palette === id} onClick={() => setPrefs({ palette: id })}><i style={{ background: `linear-gradient(135deg, ${one.accent}, ${one.side})` }} />{one.name}</button>)}</div></section></>}
+        {page === 'messages' && <>
+          <section><h3>Density</h3><div className="cards">{([['clean', 'Clean'], ['compact', 'Compact']] as const).map(([id, label]) => <button key={id} className={`card ${prefs.density === id ? 'on' : ''}`} aria-pressed={prefs.density === id} onClick={() => setPrefs({ density: id })}>{label}</button>)}</div></section>
+          <section><h3>Writing</h3><label className="check"><input type="checkbox" checked={prefs.toolbar} onChange={(event) => setPrefs({ toolbar: event.target.checked })} />Show formatting above the message box</label><label className="check"><input type="checkbox" checked={prefs.clock24} onChange={(event) => setPrefs({ clock24: event.target.checked })} />24-hour clock</label></section></>}
+        {page === 'notify' && <section><h3>Mentions</h3><label className="check"><input type="checkbox" checked={prefs.notify} onChange={(event) => { if (!event.target.checked) return setPrefs({ notify: false }); if (typeof Notification === 'undefined') return toast('This browser has no notifications here.'); void Notification.requestPermission().then((said) => (said === 'granted' ? setPrefs({ notify: true }) : toast('The browser didn’t allow notifications.'))) }} />Notify me when a message mentions me and this tab is hidden</label></section>}
+        {page === 'channels' && <section><h3>Hidden channels</h3>{prefs.left.length === 0 && <p className="dim">None. Hide one from its menu in the sidebar.</p>}{prefs.left.map((path) => <div key={path} className="setting-row"><span>#{path}</span><button className="button small" onClick={() => setPrefs((p) => ({ left: p.left.filter((one) => one !== path) }))}>Show</button></div>)}</section>}
+        <p className="dim fine">What you’ve read, saved and drafted stays in this browser. Nothing is sent anywhere but your board.</p>
+      </div>
     </Modal>
   )
 }
@@ -114,7 +122,7 @@ function Resizer({ value, set, min, max, side, label }: { value: number; set: (v
     onMouseDown={(event) => event.preventDefault()} onPointerCancel={() => (start.current = null)}
     onPointerDown={(event) => { start.current = { x: event.clientX, value }; event.currentTarget.setPointerCapture(event.pointerId) }}
     onPointerMove={(event) => start.current && set(clamp(start.current.value + (event.clientX - start.current.x) * side))}
-    onPointerUp={() => (start.current = null)} onDoubleClick={() => set(side === 1 ? 288 : 420)}
+    onPointerUp={() => (start.current = null)} onDoubleClick={() => set(side === 1 ? (max > 500 ? 400 : 288) : 420)}
     onKeyDown={(event) => { const by = event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0; if (by) (event.preventDefault(), set(clamp(value + by * side))) }} />
 }
 
@@ -222,17 +230,21 @@ export function App() {
   if (!board.ready || !board.me) return <div className="boot"><div className="boot-shell"><Skeleton /></div></div>
 
   const side = route.thread ? <ThreadPane key={route.thread} id={route.thread} /> : route.profile ? <ProfilePane key={route.profile} id={route.profile} /> : route.details && route.channel ? <DetailsPane channel={route.channel} /> : null
+  // Activity, Later and Agents are lists, with what's picked from them beside.
+  const list = { activity: <Activity />, later: <Later />, agents: <Agents /> }[route.view as string]
+  const words = { activity: [BellIcon, 'Pick something that happened'], later: [Bookmark, 'Pick something you saved'], agents: [Bot, 'Pick an agent or a person'] }[route.view as string] as [typeof Bot, string] | undefined
+  const beside = route.channel ? <Channel key={route.channel} channel={route.channel} /> : <main className="pane"><div className="empty tall">{words && (() => { const [Icon, said] = words; return <><Icon size={44} strokeWidth={1.4} /><h2>{said}</h2></> })()}</div></main>
   const view = {
-    c: route.channel ? <Channel key={route.channel} channel={route.channel} /> : null, threads: <Threads />, activity: <Activity />, later: <Later />, drafts: <Drafts />, agents: <Agents />, search: <SearchResults />, tasks: <Tasks />, unreads: <Unreads />, browse: <Browse />,
+    c: route.channel ? <Channel key={route.channel} channel={route.channel} /> : null, threads: <Threads />, activity: beside, later: beside, agents: beside, drafts: <Drafts />, search: <SearchResults />, tasks: <Tasks />, unreads: <Unreads />, browse: <Browse />,
     home: <main className="pane"><div className="empty tall"><Hash size={44} strokeWidth={1.4} /><h2>{Object.keys(board.channels).length ? 'Pick a channel' : 'This board is empty'}</h2><p>{Object.keys(board.channels).length ? '' : 'Create the first channel, or post to one from a terminal with vb post.'}</p></div></main>,
   }[route.view]
   const toggleSide = () => (innerWidth <= 760 ? setDrawer(!drawer) : setPrefs((p) => ({ sidebarHidden: !p.sidebarHidden })))
   return (
-    <div className={`app ${prefs.sidebarHidden ? 'no-side' : ''} ${side ? 'has-pane' : ''} ${drawer || (route.view === 'home') ? 'drawer' : ''} view-${route.view}`} style={{ '--side': `${prefs.sidebar}px`, '--pane': `${prefs.pane}px` } as React.CSSProperties}>
+    <div className={`app ${prefs.sidebarHidden && !list ? 'no-side' : ''} ${list && !route.channel ? 'list-first' : ''} ${side ? 'has-pane' : ''} ${drawer || (route.view === 'home') ? 'drawer' : ''} view-${route.view}`} style={{ '--side': `${list ? prefs.list : prefs.sidebar}px`, '--pane': `${prefs.pane}px` } as React.CSSProperties}>
       <TopBar openQuick={() => (setQuickText(''), setModal('search'))} toggleSide={toggleSide} />
       <Rail />
       <div className="frame">
-        <div className="side-at"><Sidebar /><Resizer label="Resize sidebar" value={prefs.sidebar} set={(sidebar) => setPrefs({ sidebar })} min={180} max={460} side={1} /></div>
+        <div className="side-at">{list ?? <Sidebar />}{list ? <Resizer label="Resize list" value={prefs.list} set={(list) => setPrefs({ list })} min={280} max={560} side={1} /> : <Resizer label="Resize sidebar" value={prefs.sidebar} set={(sidebar) => setPrefs({ sidebar })} min={180} max={460} side={1} />}</div>
         {drawer && <button className="drawer-scrim" aria-label="Close channels" onClick={() => setDrawer(false)} />}
         {view}
         {side && <div className="pane-at"><Resizer label="Resize pane" value={prefs.pane} set={(pane) => setPrefs({ pane })} min={320} max={720} side={-1} />{side}</div>}

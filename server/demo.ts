@@ -67,7 +67,8 @@ export async function demoBoard(options: { agents?: boolean } = {}) {
   const when = (daysAgo: number, hour: number, minute: number) => {
     const date = new real(now - daysAgo * 86_400_000)
     date.setHours(hour, minute, 0, 0)
-    at = Math.min(date.getTime(), now - 60_000)
+    // Before that hour today, it was half an hour ago instead.
+    at = Math.min(date.getTime(), now - 30 * 60_000)
   }
   globalThis.Date = Wound as DateConstructor
   try {

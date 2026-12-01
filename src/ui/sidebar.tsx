@@ -1,6 +1,6 @@
 import { copy, randomId } from '../data/safe.ts'
 import { useMemo, useState, type DragEvent, type ReactNode } from 'react'
-import { Bell, Bookmark, Bot, Check, ChevronDown, ChevronRight, FileClock, Hash, House, ListTodo, MessageSquareText, MoreHorizontal, Pencil, Plus, Search, SendHorizontal, Settings, SquarePen, UserRound } from 'lucide-react'
+import { Bell, Bookmark, Bot, Check, ChevronDown, ChevronRight, Ellipsis, FileClock, Hash, House, Inbox, ListFilter, ListTodo, MessageSquareText, MoreHorizontal, Pencil, Plus, Search, SendHorizontal, Settings, SquarePen, UserRound, X } from 'lucide-react'
 import { boardIndex, boardNames, createChannel, markAllRead, markRead, setProfile, toast, useBoard } from '../data/board.ts'
 import { activity, followedThreads, unreads } from '../data/derive.ts'
 import { setPrefs, toggled, usePrefs, type Prefs, type Section } from '../data/prefs.ts'
@@ -159,11 +159,12 @@ export function Sidebar() {
           { label: 'Preferences', icon: <Settings size={16} />, keys: '⌘,', run: () => dispatchEvent(new Event('open-settings')) },
         ]} />}><span>{boardName(board)}</span><ChevronDown size={15} /></Drop>
         <span className="grow" />
+        <Tip text={prefs.unreadOnly ? 'Show every channel' : 'Show only unreads'} side="bottom"><button className={`side-tool ${prefs.unreadOnly ? 'on' : ''}`} aria-label="Show only unreads" aria-pressed={prefs.unreadOnly} onClick={() => setPrefs({ unreadOnly: !prefs.unreadOnly })}><ListFilter size={18} /></button></Tip>
         <Tip text="New message" keys="⌘N" side="bottom"><button className="side-tool" aria-label="New message" onClick={() => dispatchEvent(new Event('open-quick'))}><SquarePen size={18} /></button></Tip>
       </header>
       <div className="side-list scroller">
         <section className="group top">
-          {top('unreads', 'Unreads', <MessageSquareText size={16} />)}
+          {top('unreads', 'Unreads', <Inbox size={16} />)}
           {top('threads', 'Threads', <MessageSquareText size={16} />, counts.threads > 0 && <span className="count">{counts.threads}</span>, counts.threads > 0)}
           {top('tasks', 'Tasks', <ListTodo size={16} />, tasks > 0 && <span className="count">{tasks}</span>)}
           {top('drafts', 'Drafts & sent', <SendHorizontal size={16} />, (drafts > 0 || scheduled > 0) && <span className="row-more">{drafts > 0 && <><Pencil size={12} />{drafts}</>}{scheduled > 0 && <><FileClock size={12} />{scheduled}</>}</span>)}
@@ -171,7 +172,7 @@ export function Sidebar() {
         {groups.map((group) => {
           if (group.id === 'starred' && group.channels.length === 0) return null
           const closed = prefs.collapsed.includes(group.id)
-          const shown = closed ? group.channels.filter((path) => path === open || (counts.unread[path] && !prefs.muted.includes(path))) : group.channels
+          const shown = closed || prefs.unreadOnly ? group.channels.filter((path) => path === open || (counts.unread[path] && !prefs.muted.includes(path))) : group.channels
           return (
             <div key={group.id} onDragOver={(event) => { event.preventDefault(); setDrop(`${group.id}:`) }} onDrop={(event) => onDrop(event, group.id, drop?.startsWith(`${group.id}:`) ? drop.slice(group.id.length + 1) || null : null)} className={drop === `${group.id}:` ? 'drop-end' : ''}>
               <Group id={group.id} name={group.name} {...(group.id === 'starred' ? {} : { add: () => void newChannel(group.custom ? group.id : undefined) })} count={group.channels.reduce((n, path) => n + (counts.unread[path]?.mentions ?? 0), 0)} menu={[
@@ -208,6 +209,7 @@ export function Rail() {
   const me = board.me
   const person = board.person
   const homeView = ['c', 'home', 'threads', 'drafts', 'tasks', 'unreads', 'browse', 'search'].includes(route.view)
+  const more: Item[] = [{ heading: 'More' }, { label: 'Tasks', detail: 'What’s ready, claimed, waiting, and held', tone: 'plum', icon: <ListTodo size={20} />, run: () => go({ view: 'tasks' }) }, { label: 'Channels', detail: 'Browse every channel on the board', tone: 'plum', icon: <Hash size={20} />, run: () => go({ view: 'browse' }) }, { label: 'Threads', detail: 'The conversations you follow', tone: 'plum', icon: <MessageSquareText size={20} />, run: () => go({ view: 'threads' }) }, { label: 'Drafts & sent', detail: 'Unsent, scheduled, and sent messages', tone: 'plum', icon: <SendHorizontal size={20} />, run: () => go({ view: 'drafts' }) }]
   const switchTo = (profile: string | null) => void setProfile(profile ? { name: profile } : null)
   const profiles = [...new Set(Object.keys(board.actors).flatMap((id) => (person && id.startsWith(`${person.actor}+`) ? [id.slice(person.actor.length + 1)] : [])))]
   return (
@@ -220,11 +222,12 @@ export function Rail() {
       {tab(route.view === 'agents', 'Agents', <Bot size={20} />, () => go({ view: 'agents' }))}
       {tab(route.view === 'activity', 'Activity', <Bell size={20} fill={route.view === 'activity' ? 'currentColor' : 'none'} />, () => go({ view: 'activity' }), counts.activity)}
       {tab(route.view === 'later', 'Later', <Bookmark size={20} fill={route.view === 'later' ? 'currentColor' : 'none'} />, () => go({ view: 'later' }))}
+      <Drop beside className="rail-tab rail-dots" label="More" content={<Menu items={more} />} pop="rich"><span className="rail-icon"><Ellipsis size={20} /></span><span>More</span></Drop>
       <span className="rail-more-at">{tab(false, 'Search', <Search size={20} />, () => dispatchEvent(new Event('open-quick')))}</span>
       <span className="grow" />
-      <Drop className="rail-add" label="Create new" content={<Menu items={[{ heading: 'Create' }, { label: 'Message', icon: <SquarePen size={16} />, keys: '⌘N', run: () => dispatchEvent(new Event('open-quick')) }, { label: 'Channel', icon: <Hash size={16} />, run: () => void newChannel() }, { label: 'Task', icon: <ListTodo size={16} />, run: () => dispatchEvent(new Event('new-task')) }, { label: 'Section', icon: <ChevronRight size={16} />, run: () => void newSection() }]} />}><Plus size={20} /></Drop>
+      <Drop beside className="rail-add" label="Create new" content={<Menu items={[{ heading: 'Create' }, { label: 'Message', detail: 'Write in a channel', tone: 'violet', icon: <SquarePen size={20} />, keys: '⌘N', run: () => dispatchEvent(new Event('open-quick')) }, { label: 'Task', detail: 'Hand work to an agent or a person', tone: 'green', icon: <ListTodo size={20} />, run: () => dispatchEvent(new Event('new-task')) }, { label: 'Channel', detail: 'Start a conversation by topic', tone: 'gray', icon: <Hash size={20} />, run: () => void newChannel() }, { label: 'Section', detail: 'Group channels your way', tone: 'blue', icon: <ChevronRight size={20} />, run: () => void newSection() }]} />} pop="rich"><Plus size={20} className="when-shut" /><X size={20} className="when-open" /></Drop>
       {me && (
-        <Drop className="rail-me" label="You" pop="me-menu" content={<>
+        <Drop beside className="rail-me" label="You" pop="me-menu" content={<>
           <div className="me-head"><Avatar actor={me} id={me.actor} size={40} /><span><b>{me.name}</b><span className="dim">{me.via ? `${me.via.name}’s agent` : `@${me.handle}`}</span></span></div>
           <Menu items={[
             { label: 'Posting as…', icon: <UserRound size={16} />, sub: [{ heading: 'Post as' }, { label: person?.name ?? 'Yourself', checked: me.profile === null, run: () => switchTo(null) }, ...profiles.map((one) => ({ label: one, checked: me.profile === one, run: () => switchTo(one) })), '-', { label: 'Another profile…', run: () => void ask({ title: 'Post as a profile', text: 'A profile is one of yours, such as an agent you run. What you post shows its name and yours.', input: { label: 'Profile name', placeholder: 'claude' }, yes: 'Switch' }).then((one) => one && (/^[A-Za-z][A-Za-z0-9-]{0,31}$/.test(one) ? switchTo(one) : toast('A profile starts with a letter and uses letters, numbers and hyphens.'))) }] },

@@ -13,6 +13,10 @@ export type Prefs = {
   sidebar: number
   pane: number
   sidebarHidden: boolean
+  /** The width of the list beside Activity, Agents and Later. */
+  list: number
+  /** The sidebar shows only channels with something new. */
+  unreadOnly: boolean
   toolbar: boolean
   clock24: boolean
   notify: boolean
@@ -39,7 +43,7 @@ export type Prefs = {
 }
 
 export const defaults = (now = new Date().toISOString()): Prefs => ({
-  theme: 'system', palette: 'plum', density: 'clean', sidebar: 288, pane: 420, sidebarHidden: false, toolbar: true, clock24: false, notify: false,
+  theme: 'system', palette: 'plum', density: 'clean', sidebar: 288, list: 400, unreadOnly: false, pane: 420, sidebarHidden: false, toolbar: true, clock24: false, notify: false,
   read: {}, follow: {}, threadRead: {}, activityRead: now, since: now, starred: [], muted: [], left: [], order: [], sections: [], collapsed: [], saved: [], drafts: {},
   recentEmoji: ['check', 'eyes', 'raised_hands'], recent: [], searches: [],
 })

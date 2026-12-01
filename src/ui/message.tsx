@@ -1,6 +1,6 @@
 import { copy } from '../data/safe.ts'
 import { memo, useEffect, useState } from 'react'
-import { Bookmark, BookmarkCheck, CircleAlert, Copy, Download, FileText, Link2, ListTodo, MessageCircleMore, MoreVertical, Pencil, Pin, PinOff, Share2, SmilePlus, Tag, Trash2, EyeOff, Bell, BellOff } from 'lucide-react'
+import { Bookmark, BookmarkCheck, ChevronDown, CircleAlert, Copy, Download, FileText, Link2, ListTodo, MessageCircleMore, MoreVertical, Pencil, Pin, PinOff, Share2, SmilePlus, Tag, Trash2, EyeOff, Bell, BellOff } from 'lucide-react'
 import type { Attachment, MessageView } from '@vercel/board'
 import { discard, edit, fileUrl, getState, label, makeTask, markUnread, react, remove, retry, saveFile, toast, useBoard, type Page } from '../data/board.ts'
 import { setPrefs, usePrefs, type Saved } from '../data/prefs.ts'
@@ -199,7 +199,7 @@ export const Message = memo(function Message({ message, follows = false, inThrea
   }
   const continuing = follows && !pinned && !saved
   return (
-    <div className={`message ${continuing ? 'follows' : ''} ${menu ? 'active' : ''} ${isEditing ? 'is-editing' : ''} ${saved ? 'saved' : ''} ${pinned ? 'pinned' : ''} ${flash ? 'flash' : ''}`} id={`m-${message.id}`} tabIndex={0} data-message={message.id} onKeyDown={keys}
+    <div className={`message ${continuing ? 'follows' : ''} ${menu ? 'active' : ''} ${isEditing ? 'is-editing' : ''} ${saved ? 'saved' : ''} ${pinned ? 'pinned' : ''} ${flash ? 'flash' : ''}`} id={`m-${message.id}`} tabIndex={0} data-message={message.id} data-at={message.createdAt} onKeyDown={keys}
       onClick={(event) => event.altKey && markUnread(message)}
       onContextMenu={(event) => { if ((event.target as HTMLElement).closest('a, input, .editor') || getSelection()?.toString()) return; event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }) }}>
       {(saved || pinned) && <div className="message-banner">{saved ? <><Bookmark size={12} />Saved for later</> : <><Pin size={12} />Pinned</>}</div>}
@@ -251,16 +251,17 @@ export function PendingMessage({ post, follows }: { post: Pending; follows: bool
   )
 }
 
-export function DayDivider({ at, isNew = false }: { at?: string | undefined; isNew?: boolean }) {
-  return <div className={`divider ${isNew ? 'new' : ''}`} role="separator">{at && <span className="day-pill">{day(at)}</span>}{isNew && <span className="new-word">New</span>}</div>
+export function DayDivider({ at, isNew = false, jump }: { at?: string | undefined; isNew?: boolean; jump?: ((to: string | 'end' | 'start') => void) | undefined }) {
+  const back = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+  return <div className={`divider ${isNew ? 'new' : ''}`} role="separator">{at && (jump ? <Drop className="day-pill" label={`${day(at)}, jump to a date`} content={<Menu items={[{ heading: 'Jump to…' }, { label: 'Most recent', run: () => jump('end') }, { label: 'Last week', run: () => jump(back(7)) }, { label: 'Last month', run: () => jump(back(30)) }, { label: 'The very beginning', run: () => jump('start') }]} />}>{day(at)}<ChevronDown size={13} /></Drop> : <span className="day-pill">{day(at)}</span>)}{isNew && <span className="new-word">New</span>}</div>
 }
 
 /** A message where it isn't in its channel: a result, an activity, something saved. */
-export function Found({ message, actions, note }: { message: MessageView; actions?: React.ReactNode; note?: React.ReactNode }) {
+export function Found({ message, actions, note, pick = openMessage }: { message: MessageView; actions?: React.ReactNode; note?: React.ReactNode; pick?: (message: MessageView) => void }) {
   const root = message.re ? getState().messages[message.re] : null
   return (
-    <div className="found" tabIndex={0} onClick={(event) => !(event.target as HTMLElement).closest('button, a') && openMessage(message)} onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && openMessage(message)}>
-      <div className="found-where">{note}<button className="link" onClick={() => openMessage(message)}>{message.re ? 'Thread in ' : ''}#{message.channel}</button><span className="dim">{shortWhen(message.createdAt)}</span><span className="grow" />{actions}</div>
+    <div className="found" tabIndex={0} onClick={(event) => !(event.target as HTMLElement).closest('button, a') && pick(message)} onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && pick(message)}>
+      <div className="found-where">{note}<button className="link" onClick={() => pick(message)}>{message.re ? 'Thread in ' : ''}#{message.channel}</button><span className="dim">{shortWhen(message.createdAt)}</span><span className="grow" />{actions}</div>
       {root && <div className="found-root dim">{plain(root.text, namesOfActors(getState().actors)).slice(0, 120)}</div>}
       <div className="found-body"><Avatar actor={message.author} id={message.by.actor} /><div><div className="message-head"><b>{nameOfMessage(message)}</b>{message.author?.kind === 'agent' && <span className="badge">AGENT</span>}<time>{clock(message.createdAt)}</time></div><Body text={message.text} blocks={message.blocks} /><Files files={message.attachments} /></div></div>
     </div>
