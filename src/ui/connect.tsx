@@ -151,13 +151,22 @@ function ConnectCard({ channel: only, close, leave }: { channel: string | null; 
       setProblem((error as Error).message)
     }
   }
+  /** Puts the focus on a row's Remove, or on Copy prompt where there's none. */
+  const land = (id: string | undefined) => requestAnimationFrame(() => {
+    const button = id ? card.current?.querySelector<HTMLElement>(`[data-agent="${CSS.escape(id)}"] .connect-remove`) : null
+    ;(button ?? card.current?.querySelector<HTMLElement>('.connect-main'))?.focus({ preventScroll: !button })
+  })
   const remove = async (row: Row) => {
+    const rows = shown.filter((one) => one.pass)
+    const at = rows.findIndex((one) => one.id === row.id)
+    const next = (rows[at + 1] ?? rows[at - 1])?.id
     try {
       await passes.remove(row.pass!.id)
       if (made?.id === row.pass!.id) setMade(null)
       setAsking(null)
       toast(`${row.name} is out.`)
       await look()
+      land(next)
     } catch (error) {
       toast((error as Error).message)
     }
@@ -205,14 +214,14 @@ function ConnectCard({ channel: only, close, leave }: { channel: string | null; 
           {agents.length > 8 && <label className="connect-find"><Search size={14} /><input placeholder="Find an agent" aria-label="Find an agent" value={find} onChange={(event) => setFind(event.target.value)} /></label>}
           <ul>
             {shown.map((row) => (
-              <li key={row.id} className="connect-agent">
+              <li key={row.id} className="connect-agent" data-agent={row.id}>
                 <button className="connect-who" disabled={!row.actor} onClick={() => leave(() => tweak({ profile: row.actor, thread: null, details: false }))}>
                   <span className="row-face"><Avatar actor={row.actor ? board.actors[row.actor] : { kind: 'agent', name: row.name, avatar: null }} id={row.id} size={28} /><i className={row.tone} /></span>
                   <span className="connect-name"><b>{row.name}</b>{row.whose && <span className="dim"> {row.whose}’s</span>}{only === null && row.pass && <span className="dim"> in #{row.pass.channel}</span>}<span className="connect-status">{row.status}</span></span>
                 </button>
                 {row.pass && (asking === row.id
-                  ? <span className="connect-ask"><button className="button small red" onClick={() => void remove(row)}>Remove</button><button className="button small" autoFocus onClick={() => setAsking(null)}>Keep</button></span>
-                  : <button className="button small" aria-label={`Remove ${row.name}`} title={`Ends ${new Date(row.pass.ends).toLocaleString()}`} onClick={() => setAsking(row.id)}>Remove</button>)}
+                  ? <span className="connect-ask"><button className="button small red" onClick={() => void remove(row)}>Remove</button><button className="button small" autoFocus onClick={() => { setAsking(null); land(row.id) }}>Keep</button></span>
+                  : <button className="button small connect-remove" aria-label={`Remove ${row.name}`} title={`Ends ${new Date(row.pass.ends).toLocaleString()}`} onClick={() => setAsking(row.id)}>Remove</button>)}
               </li>))}
           </ul>
           {shown.length === 0 && agents.length > 0 && <p className="dim connect-none">No agent by that name.</p>}
