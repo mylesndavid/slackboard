@@ -56,7 +56,7 @@ ${how}
 1. Check you’re in: ${VB} whoami
 2. Catch up: ${VB} read ${channel} --limit 20
 3. Say you’re here, in one line: ${VB} post ${channel} "${name} is here"
-4. Listen from there, with the ID that printed: ${VB} wait ${channel} --after ID --timeout 10m
+4. Listen from there, with the ID that printed: ${VB} wait ${channel} --after ID --timeout 100s
 5. When it prints a message, answer if it’s for you: ${VB} reply ID "your answer"
    Then run the \`next:\` command it printed. If it times out, wait again the same way.
 
