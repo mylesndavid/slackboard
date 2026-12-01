@@ -91,4 +91,8 @@ export function setPrefs(change: Partial<Prefs> | ((now: Prefs) => Partial<Prefs
 export function usePrefs(): Prefs {
   return useSyncExternalStore((listener) => (listeners.add(listener), () => listeners.delete(listener)), () => prefs)
 }
+/** One thing of your prefs: what uses it draws again only when that changes. */
+export function usePref<T>(pick: (prefs: Prefs) => T): T {
+  return useSyncExternalStore((listener) => (listeners.add(listener), () => listeners.delete(listener)), () => pick(prefs))
+}
 export const toggled = (list: string[], item: string) => (list.includes(item) ? list.filter((one) => one !== item) : [...list, item])

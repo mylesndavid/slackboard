@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Bell as BellIcon, Bookmark, Bot, Clock, Hash, Keyboard, Laptop, Menu as MenuIcon, MessageSquareText, Moon, Palette, PanelLeft, Search, Sun, X } from 'lucide-react'
 import { boot, boardNames, dismiss, loadTasks, markAllRead, markRead, toast, useBoard } from '../data/board.ts'
 import { quickScore, unreads } from '../data/derive.ts'
@@ -11,15 +11,20 @@ import { arrange, boardName, Rail, Sidebar, useCounts } from './sidebar.tsx'
 import { Activity, Agents, Browse, Drafts, Later, SearchResults, Tasks, Threads, Unreads } from './views.tsx'
 import { getRoute, go, openChannel, tweak, useRoute } from './route.ts'
 
-export const PALETTES: Record<string, { name: string; rail: string; side: string; on: string; text: string; accent: string }> = {
-  plum: { name: 'Plum', rail: '#4b1a57', side: '#3d1547', on: '#6a3a78', text: '#e9dcec', accent: '#7d3c8c' },
-  ink: { name: 'Ink', rail: '#1d2230', side: '#161a26', on: '#2f5bb7', text: '#d9deea', accent: '#2f5bb7' },
-  pine: { name: 'Pine', rail: '#11463c', side: '#0d3830', on: '#24705f', text: '#d8ebe5', accent: '#1d7a66' },
-  slate: { name: 'Slate', rail: '#3b4252', side: '#303642', on: '#566177', text: '#e3e6ec', accent: '#4c6a9c' },
-  brick: { name: 'Brick', rail: '#612222', side: '#501a1a', on: '#8f3b35', text: '#f2dfdc', accent: '#a0433b' },
-  graphite: { name: 'Graphite', rail: '#222222', side: '#191919', on: '#3f3f3f', text: '#dddddd', accent: '#5a5a5a' },
+/** A palette: the rail and the sidebar from top to bottom, the sidebar lighter, and what stands out on them. */
+export type Palette_ = { name: string; rail: [string, string, string]; side: [string, string, string]; on: string; ink: string; field: string; badge: string; accent: string }
+export const PALETTES: Record<string, Palette_> = {
+  plum: { name: 'Plum', rail: ['#471248', '#430f43', '#3d0a3e'], side: ['#5c2c5d', '#572a58', '#542454'], on: '#f9edff', ink: '#3d0a3e', field: '#6e426f', badge: '#eabdfb', accent: '#782680' },
+  ink: { name: 'Ink', rail: ['#18243f', '#16213a', '#131d34'], side: ['#2e3b58', '#2b3753', '#27334d'], on: '#e9f1ff', ink: '#131d34', field: '#42506d', badge: '#b9d4ff', accent: '#2f5bb7' },
+  pine: { name: 'Pine', rail: ['#0f3d33', '#0d382f', '#0b322a'], side: ['#29574d', '#265248', '#224c43'], on: '#e6fbf3', ink: '#0b322a', field: '#3d685e', badge: '#a9eed3', accent: '#1d7a66' },
+  slate: { name: 'Slate', rail: ['#2b303b', '#282d37', '#242932'], side: ['#444a56', '#404651', '#3b414c'], on: '#eef2f9', ink: '#242932', field: '#575d69', badge: '#cdd9ee', accent: '#4c6a9c' },
+  brick: { name: 'Brick', rail: ['#4a1a1a', '#451717', '#3f1414'], side: ['#633434', '#5e3030', '#582b2b'], on: '#ffeeec', ink: '#3f1414', field: '#744747', badge: '#ffc4bb', accent: '#a0433b' },
+  graphite: { name: 'Graphite', rail: ['#232323', '#202020', '#1c1c1c'], side: ['#3d3d3d', '#393939', '#343434'], on: '#f3f3f3', ink: '#1c1c1c', field: '#505050', badge: '#dcdcdc', accent: '#5a5a5a' },
 }
 
+const MemoTop = memo(TopBar)
+const MemoRail = memo(Rail)
+const MemoSidebar = memo(Sidebar)
 function TopBar({ openQuick, toggleSide }: { openQuick: () => void; toggleSide: () => void }) {
   const board = useBoard()
   const prefs = usePrefs()
@@ -102,7 +107,7 @@ function Settings({ onClose }: { onClose: () => void }) {
       <div className="settings-page">
         {page === 'look' && <>
           <section><h3>Colour mode</h3><p>Light, dark, or as your computer is set.</p><div className="cards">{modes.map(([id, label, Icon]) => <button key={id} className={`card ${prefs.theme === id ? 'on' : ''}`} aria-pressed={prefs.theme === id} onClick={() => setPrefs({ theme: id })}><Icon size={17} />{label}</button>)}</div></section>
-          <section><h3>Sidebar colour</h3><div className="cards">{Object.entries(PALETTES).map(([id, one]) => <button key={id} className={`card swatch ${prefs.palette === id ? 'on' : ''}`} aria-pressed={prefs.palette === id} onClick={() => setPrefs({ palette: id })}><i style={{ background: `linear-gradient(135deg, ${one.accent}, ${one.side})` }} />{one.name}</button>)}</div></section></>}
+          <section><h3>Sidebar colour</h3><div className="cards">{Object.entries(PALETTES).map(([id, one]) => <button key={id} className={`card swatch ${prefs.palette === id ? 'on' : ''}`} aria-pressed={prefs.palette === id} onClick={() => setPrefs({ palette: id })}><i style={{ background: `linear-gradient(135deg, ${one.side[0]}, ${one.rail[2]})` }} />{one.name}</button>)}</div></section></>}
         {page === 'messages' && <>
           <section><h3>Density</h3><div className="cards">{([['clean', 'Clean'], ['compact', 'Compact']] as const).map(([id, label]) => <button key={id} className={`card ${prefs.density === id ? 'on' : ''}`} aria-pressed={prefs.density === id} onClick={() => setPrefs({ density: id })}>{label}</button>)}</div></section>
           <section><h3>Writing</h3><label className="check"><input type="checkbox" checked={prefs.toolbar} onChange={(event) => setPrefs({ toolbar: event.target.checked })} />Show formatting above the message box</label><label className="check"><input type="checkbox" checked={prefs.clock24} onChange={(event) => setPrefs({ clock24: event.target.checked })} />24-hour clock</label></section></>}
@@ -119,11 +124,53 @@ function Resizer({ value, set, min, max, side, label }: { value: number; set: (v
   const start = useRef<{ x: number; value: number } | null>(null)
   const clamp = (n: number) => Math.round(Math.max(min, Math.min(max, n)))
   return <div className="resizer" role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={value} aria-valuemin={min} aria-valuemax={max} tabIndex={0}
-    onMouseDown={(event) => event.preventDefault()} onPointerCancel={() => (start.current = null)}
-    onPointerDown={(event) => { start.current = { x: event.clientX, value }; event.currentTarget.setPointerCapture(event.pointerId) }}
+    onMouseDown={(event) => event.preventDefault()} onPointerCancel={() => { start.current = null; document.documentElement.classList.remove('resizing') }}
+    onPointerDown={(event) => { document.documentElement.classList.add('resizing'); start.current = { x: event.clientX, value }; event.currentTarget.setPointerCapture(event.pointerId) }}
     onPointerMove={(event) => start.current && set(clamp(start.current.value + (event.clientX - start.current.x) * side))}
-    onPointerUp={() => (start.current = null)} onDoubleClick={() => set(side === 1 ? (max > 500 ? 400 : 288) : 420)}
+    onPointerUp={() => { start.current = null; document.documentElement.classList.remove('resizing') }} onDoubleClick={() => set(side === 1 ? (max > 500 ? 400 : 288) : 420)}
     onKeyDown={(event) => { const by = event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0; if (by) (event.preventDefault(), set(clamp(value + by * side))) }} />
+}
+
+/** How long a pane takes to slide. */
+const SLIDE = 240
+
+/** Whether something that slides just changed: the slide is on in the same paint as the change, and only for it. */
+function useMoving(key: string, ready: boolean) {
+  const before = useRef<string | null>(null)
+  const [, again] = useState(0)
+  const until = useRef(0)
+  if (ready && before.current !== key) {
+    if (before.current !== null) until.current = performance.now() + SLIDE + 40
+    before.current = key
+  }
+  const moving = performance.now() < until.current
+  useEffect(() => {
+    if (!moving) return
+    const timer = setTimeout(() => again((n) => n + 1), until.current - performance.now() + 1)
+    return () => clearTimeout(timer)
+  }, [key, moving])
+  return moving
+}
+
+/** What stands in the side pane: kept while it slides away, and drawn before it slides in. */
+function useSide(node: ReactNode): { node: ReactNode; open: boolean } {
+  const kept = useRef<ReactNode>(null)
+  const [open, setOpen] = useState(!!node)
+  const [, again] = useState(0)
+  if (node) kept.current = node
+  useEffect(() => {
+    if (node) {
+      const frame = requestAnimationFrame(() => setOpen(true))
+      return () => cancelAnimationFrame(frame)
+    }
+    setOpen(false)
+    const timer = setTimeout(() => {
+      kept.current = null
+      again((n) => n + 1)
+    }, SLIDE + 60)
+    return () => clearTimeout(timer)
+  }, [!!node])
+  return { node: node || kept.current, open: open && !!node }
 }
 
 export function App() {
@@ -142,7 +189,7 @@ export function App() {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
     root.dataset.density = prefs.density
-    for (const [name, value] of Object.entries(palette)) if (name !== 'name') root.style.setProperty(`--p-${name}`, value)
+    for (const [name, value] of Object.entries(palette)) if (name !== 'name') for (const [i, one] of [value].flat().entries()) root.style.setProperty(`--p-${name}${Array.isArray(value) ? i + 1 : ''}`, one)
   }, [prefs.palette, prefs.density, dark])
   useEffect(() => {
     const where = route.view === 'c' ? `${route.channel}` : route.view
@@ -225,11 +272,21 @@ export function App() {
     return () => removeEventListener('keydown', key)
   }, [])
 
+  const ready = board.ready && !!board.me && !board.failed
+  const wanted = !ready ? null : route.thread ? <ThreadPane key={route.thread} id={route.thread} /> : route.profile ? <ProfilePane key={route.profile} id={route.profile} /> : route.details && route.channel ? <DetailsPane channel={route.channel} /> : null
+  const side = useSide(wanted)
+  const listView = ['activity', 'later', 'agents'].includes(route.view)
+  const sideOpen = listView || !prefs.sidebarHidden
+  // A view with a list of its own is another page: its width doesn't slide from the sidebar's.
+  const moving = useMoving(`${prefs.sidebarHidden} ${side.open} ${drawer}`, ready)
+  const openQuick = useCallback(() => (setQuickText(''), setModal('search')), [])
+  const drawerNow = useRef(setDrawer)
+  drawerNow.current = setDrawer
+  const toggleSide = useCallback(() => (innerWidth <= 760 ? drawerNow.current((on) => !on) : setPrefs((p) => ({ sidebarHidden: !p.sidebarHidden }))), [])
   if (board.failed)
     return <div className="boot"><h1>The board didn’t answer</h1><p>{board.failed}</p><button className="button green" onClick={() => void boot()}>Try again</button></div>
   if (!board.ready || !board.me) return <div className="boot"><div className="boot-shell"><Skeleton /></div></div>
 
-  const side = route.thread ? <ThreadPane key={route.thread} id={route.thread} /> : route.profile ? <ProfilePane key={route.profile} id={route.profile} /> : route.details && route.channel ? <DetailsPane channel={route.channel} /> : null
   // Activity, Later and Agents are lists, with what's picked from them beside.
   const list = { activity: <Activity />, later: <Later />, agents: <Agents /> }[route.view as string]
   const words = { activity: [BellIcon, 'Pick something that happened'], later: [Bookmark, 'Pick something you saved'], agents: [Bot, 'Pick an agent or a person'] }[route.view as string] as [typeof Bot, string] | undefined
@@ -238,16 +295,15 @@ export function App() {
     c: route.channel ? <Channel key={route.channel} channel={route.channel} /> : null, threads: <Threads />, activity: beside, later: beside, agents: beside, drafts: <Drafts />, search: <SearchResults />, tasks: <Tasks />, unreads: <Unreads />, browse: <Browse />,
     home: <main className="pane"><div className="empty tall"><Hash size={44} strokeWidth={1.4} /><h2>{Object.keys(board.channels).length ? 'Pick a channel' : 'This board is empty'}</h2><p>{Object.keys(board.channels).length ? '' : 'Create the first channel, or post to one from a terminal with vb post.'}</p></div></main>,
   }[route.view]
-  const toggleSide = () => (innerWidth <= 760 ? setDrawer(!drawer) : setPrefs((p) => ({ sidebarHidden: !p.sidebarHidden })))
   return (
-    <div className={`app ${prefs.sidebarHidden && !list ? 'no-side' : ''} ${list && !route.channel ? 'list-first' : ''} ${side ? 'has-pane' : ''} ${drawer || (route.view === 'home') ? 'drawer' : ''} view-${route.view}`} style={{ '--side': `${list ? prefs.list : prefs.sidebar}px`, '--pane': `${prefs.pane}px` } as React.CSSProperties}>
-      <TopBar openQuick={() => (setQuickText(''), setModal('search'))} toggleSide={toggleSide} />
-      <Rail />
+    <div className={`app ${sideOpen ? '' : 'no-side'} ${moving ? 'moving' : ''} ${list && !route.channel ? 'list-first' : ''} ${side.open ? 'has-pane' : ''} ${drawer || (route.view === 'home') ? 'drawer' : ''} view-${route.view}`} style={{ '--side': `${list ? prefs.list : prefs.sidebar}px`, '--pane': `${prefs.pane}px` } as React.CSSProperties}>
+      <MemoTop openQuick={openQuick} toggleSide={toggleSide} />
+      <MemoRail />
       <div className="frame">
-        <div className="side-at">{list ?? <Sidebar />}{list ? <Resizer label="Resize list" value={prefs.list} set={(list) => setPrefs({ list })} min={280} max={560} side={1} /> : <Resizer label="Resize sidebar" value={prefs.sidebar} set={(sidebar) => setPrefs({ sidebar })} min={180} max={460} side={1} />}</div>
-        {drawer && <button className="drawer-scrim" aria-label="Close channels" onClick={() => setDrawer(false)} />}
+        <div className="side-at" inert={!sideOpen && !drawer}><div className="side-clip"><div className="side-in">{list ?? <MemoSidebar />}</div></div>{!sideOpen ? null : list ? <Resizer label="Resize list" value={prefs.list} set={(list) => setPrefs({ list })} min={280} max={560} side={1} /> : <Resizer label="Resize sidebar" value={prefs.sidebar} set={(sidebar) => setPrefs({ sidebar })} min={180} max={460} side={1} />}</div>
+        <button className="drawer-scrim" aria-label="Close channels" tabIndex={drawer ? 0 : -1} aria-hidden={!drawer} onClick={() => setDrawer(false)} />
         {view}
-        {side && <div className="pane-at"><Resizer label="Resize pane" value={prefs.pane} set={(pane) => setPrefs({ pane })} min={320} max={720} side={-1} />{side}</div>}
+        <div className={`pane-at ${side.open ? '' : 'shut'}`} inert={!side.open}>{side.node && <><Resizer label="Resize pane" value={prefs.pane} set={(pane) => setPrefs({ pane })} min={320} max={720} side={-1} /><div className="pane-clip"><div className="pane-in">{side.node}</div></div></>}</div>
       </div>
       {(modal === 'quick' || modal === 'search') && <Quick key={modal + quickText} searching={modal === 'search'} search={quickText} onClose={() => setModal(null)} />}
       {modal === 'settings' && <Settings onClose={() => setModal(null)} />}

@@ -1,6 +1,6 @@
 import { copy } from '../data/safe.ts'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Bell, BellOff, ChevronDown, FileText, Hash, Info, ListTodo, MessageSquareText, Pin, Plus, Star, Users, X } from 'lucide-react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, Bell, BellOff, ChevronDown, FileText, Hash, Info, ListTodo, MessageCircle, Pin, Plus, Star, Users, X } from 'lucide-react'
 import type { MessageView } from '@vercel/board'
 import { createChannel, hasOlder, loadChannel, loadOlder, loadThread, markRead, markThreadRead, send, toast, useBoard, type Page } from '../data/board.ts'
 import { follows as followsThread, readThrough } from '../data/derive.ts'
@@ -51,7 +51,7 @@ function ChannelHeader({ channel }: { channel: string }) {
         <Tip text="Channel details" side="bottom"><button className="head-button" aria-label="Channel details" onClick={() => tweak({ details: !route.details, thread: null, profile: null })}><Info size={17} /></button></Tip>
       </div>
       <div className="tabs" role="tablist">
-        {tab('messages', 'Messages', <MessageSquareText size={15} />)}
+        {tab('messages', 'Messages', <MessageCircle size={15} fill="currentColor" />)}
         {tab('tasks', 'Tasks', <ListTodo size={15} />, tasks)}
         {tab('files', 'Files', <FileText size={15} />)}
         {tab('pins', 'Pins', <Pin size={15} />)}
@@ -145,7 +145,7 @@ export function rowsOf(messages: { message: MessageView; thread: ChannelThread |
 }
 
 /** Rows under their days, so a day's divider stays at the top only while its messages do. */
-function Rows({ rows, inThread = false, flash, jump }: { rows: Row[]; inThread?: boolean; flash: string | null; jump?: (to: string) => void }) {
+const Rows = memo(function Rows({ rows, inThread = false, flash, jump }: { rows: Row[]; inThread?: boolean; flash: string | null; jump?: (to: string) => void }) {
   const days: Row[][] = []
   for (const row of rows) {
     if (days.length === 0 || (row.kind === 'day' && row.at)) days.push([])
@@ -159,7 +159,7 @@ function Rows({ rows, inThread = false, flash, jump }: { rows: Row[]; inThread?:
         : <Message key={row.key} message={row.message} follows={row.follows} inThread={inThread} summary={row.thread?.summary} flash={flash === row.message.id} />)}
     </div>
   ))
-}
+})
 
 export const Skeleton = () => <div className="skeletons" aria-label="Loading">{[72, 48, 88, 60].map((width, i) => <div key={i} className="skeleton-row"><span className="skeleton face" /><span><span className="skeleton line short" /><span className="skeleton line" style={{ width: `${width}%` }} /></span></div>)}</div>
 
@@ -171,9 +171,12 @@ function Timeline({ channel, handle }: { channel: string; handle: { current: Com
   // Where you'd read to when you opened it: the line stays there while you're here.
   const opened = useRef<{ channel: string; through: string | null }>({ channel: '', through: null })
   if (opened.current.channel !== channel) opened.current = { channel, through: readThrough(getPrefs(), channel) }
-  const { threads, pending } = listingOf(board, channel) ? channelRows(board, channel) : channelThreads(board, channel)
-  const roots = threads.map((thread) => ({ message: seen(board, thread.root.id)!, thread })).sort((a, b) => byWritten(a.message, b.message)).filter(({ message, thread }) => !message.deleted || thread.summary.count > 0)
-  const rows = rowsOf(roots, pending.filter((post) => !post.later || post.error), opened.current.through, me.actor)
+  // Worked out again when the board says something, and not when a pane opens beside it.
+  const { roots, rows, pending } = useMemo(() => {
+    const { threads, pending } = listingOf(board, channel) ? channelRows(board, channel) : channelThreads(board, channel)
+    const roots = threads.map((thread) => ({ message: seen(board, thread.root.id)!, thread })).sort((a, b) => byWritten(a.message, b.message)).filter(({ message, thread }) => !message.deleted || thread.summary.count > 0)
+    return { roots, pending, rows: rowsOf(roots, pending.filter((post) => !post.later || post.error), opened.current.through, me.actor) }
+  }, [board.messages, board.actors, board.ops, board.pending, board.listings, channel, me.actor])
   const state = board.loadedChannels[channel]
   const scroll = useScroll(channel, roots.length + pending.length, roots[0]?.message.id)
   const present = !!route.message && roots.some(({ message }) => message.id === route.message)
@@ -209,7 +212,9 @@ function Timeline({ channel, handle }: { channel: string; handle: { current: Com
     }
   }, [roots.length, state, older])
   /** Reads back far enough, then shows the first message from that time on. */
-  const jump = async (to: string) => {
+  const jumpNow = useRef<(to: string) => void>(() => {})
+  const jump = useCallback((to: string) => jumpNow.current(to), [])
+  jumpNow.current = async (to: string) => {
     if (to === 'end') return scroll.toEnd()
     scroll.leaveEnd()
     for (let i = 0; i < 60 && hasOlder(channel); i++) {
@@ -246,7 +251,7 @@ function Timeline({ channel, handle }: { channel: string; handle: { current: Com
           {(state === undefined || state === 'loading') && roots.length === 0 && <Skeleton />}
           {state === 'failed' && <div className="empty"><h2>This channel didn’t load</h2><button className="button" onClick={() => void loadChannel(channel)}>Try again</button></div>}
           {older && state === 'here' && <div className="older dim">Loading older messages…</div>}
-          <Rows rows={rows} flash={flash} jump={(to) => void jump(to)} />
+          <Rows rows={rows} flash={flash} jump={jump} />
         </div>
       </div>
       {above && waved !== channel && fresh.length > 0 && <div className="new-bar"><button onClick={() => { scroll.leaveEnd(); void scroll.ref.current?.querySelector('.divider.new')?.scrollIntoView({ block: 'start' }) }}><ArrowUp size={14} />{many(fresh.length, 'new message')} since {shortWhen(fresh[0]!.message.createdAt)}</button><button aria-label="Dismiss" onClick={() => setWaved(channel)}><X size={14} /></button></div>}
@@ -306,7 +311,7 @@ function PinList({ channel }: { channel: string }) {
   return <div className="list">{pins.map((m) => <Found key={m.id} message={seen(board, m.id)!} />)}</div>
 }
 
-export function Channel({ channel }: { channel: string }) {
+export const Channel = memo(function Channel({ channel }: { channel: string }) {
   const board = useBoard()
   const route = useRoute()
   const handle = useRef<ComposerHandle | null>(null)
@@ -324,7 +329,7 @@ export function Channel({ channel }: { channel: string }) {
       {over && <div className="drop-here"><div><FileText size={36} /><b>Drop files to share in #{channel}</b></div></div>}
     </main>
   )
-}
+})
 
 export function ThreadPane({ id }: { id: string }) {
   const board = useBoard()

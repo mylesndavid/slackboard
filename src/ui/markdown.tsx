@@ -12,6 +12,21 @@ import { emojiChar } from './words.ts'
 import { openChannel, tweak } from './route.ts'
 
 const PLUGINS = [remarkGfm, remarkBreaks]
+
+type Hast = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: Hast[] }
+const EMOJI_RUN = /((?:\p{Regional_Indicator}{2}|\p{Emoji_Presentation}\p{Emoji_Modifier}?|\p{Extended_Pictographic}\uFE0F)(?:\u200D\p{Extended_Pictographic}\uFE0F?)*)/u
+/** Emoji in words stand a little larger than the words, outside code. */
+const largeEmoji = () => (tree: Hast) => {
+  const walk = (node: Hast) => {
+    if (!node.children || node.tagName === 'code' || node.tagName === 'pre') return
+    node.children = node.children.flatMap((child): Hast[] => {
+      if (child.type !== 'text' || !EMOJI_RUN.test(child.value!)) return walk(child), [child]
+      return child.value!.split(EMOJI_RUN).flatMap((part, i): Hast[] => (part === '' ? [] : i % 2 ? [{ type: 'element', tagName: 'span', properties: { className: ['big'] }, children: [{ type: 'text', value: part }] }] : [{ type: 'text', value: part }]))
+    })
+  }
+  walk(tree)
+}
+const REHYPE = [largeEmoji] as never
 const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/
 
 /** Mentions, channels and emoji as links the page draws, outside code. */
@@ -46,13 +61,13 @@ const Prose = memo(function Prose({ text, me, names, known }: { text: string; me
   const source = linked(text, names, (path) => channels.has(path))
   return (
     <div className={`prose ${ONLY_EMOJI.test(source) ? 'jumbo' : ''}`}>
-      <ReactMarkdown remarkPlugins={PLUGINS} components={{
+      <ReactMarkdown remarkPlugins={PLUGINS} rehypePlugins={REHYPE} components={{
         pre: ({ children }) => <Pre>{children}</Pre>,
         img: ({ src, alt }) => <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">{alt || 'image'}</a>,
         a: ({ href = '', children }) => {
           if (href.startsWith('#mention:')) {
             const id = decodeURIComponent(href.slice(9))
-            return <button className={`mention ${id === me ? 'me' : ''}`} onClick={() => tweak({ profile: id, thread: null, details: false })}>{children}</button>
+            return <button className="mention" data-me={id === me || undefined} onClick={() => tweak({ profile: id, thread: null, details: false })}>{children}</button>
           }
           if (href.startsWith('#channel:')) return <button className="mention channel" onClick={() => openChannel(href.slice(9))}>{children}</button>
           return <a href={href} target="_blank" rel="noreferrer">{children}</a>

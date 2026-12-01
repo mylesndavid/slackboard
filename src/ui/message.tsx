@@ -3,9 +3,9 @@ import { memo, useEffect, useState } from 'react'
 import { Bookmark, BookmarkCheck, ChevronDown, CircleAlert, Copy, Download, FileText, Link2, ListTodo, MessageCircleMore, MoreVertical, Pencil, Pin, PinOff, Share2, SmilePlus, Tag, Trash2, EyeOff, Bell, BellOff } from 'lucide-react'
 import type { Attachment, MessageView } from '@vercel/board'
 import { discard, edit, fileUrl, getState, label, makeTask, markUnread, react, remove, retry, saveFile, toast, useBoard, type Page } from '../data/board.ts'
-import { setPrefs, usePrefs, type Saved } from '../data/prefs.ts'
+import { setPrefs, usePref, type Saved } from '../data/prefs.ts'
 import { shown, isTask, type Pending, type ReplySummary } from '../vendor/store.ts'
-import { ask, Avatar, Drop, Menu, Modal, nameOfMessage, Popover, Tip, whose, type Anchor, type Item } from './bits.tsx'
+import { ask, Avatar, covered, Drop, Menu, Modal, nameOfMessage, Popover, Tip, whose, type Anchor, type Item } from './bits.tsx'
 import { EditBox } from './composer.tsx'
 import { EmojiPicker } from './emoji.tsx'
 import { Body, namesOfActors } from './markdown.tsx'
@@ -118,13 +118,12 @@ function useEditing(id: string) {
 }
 
 function useItems(message: MessageView, inThread: boolean): Item[] {
-  const prefs = usePrefs()
-  const board = useBoard()
+  const follow = usePref((prefs) => prefs.follow)
   const viewer = useViewer()
   const mine = message.by.actor === viewer.actor || (viewer.profile === null && message.by.principal === viewer.principal)
   const pinned = 'pinned' in message.labels
   const root = message.re ?? message.id
-  const following = prefs.follow[root]
+  const following = follow[root]
   return [
     { label: following ? 'Turn off notifications for replies' : 'Get notified about new replies', icon: following ? <BellOff size={16} /> : <Bell size={16} />, run: () => setPrefs((p) => ({ follow: { ...p.follow, [root]: !following } })) },
     { label: 'Mark unread', icon: <EyeOff size={16} />, keys: 'U', run: () => markUnread(message) },
@@ -142,14 +141,16 @@ function useItems(message: MessageView, inThread: boolean): Item[] {
   ] satisfies Item[]
 }
 
+const MessageMenu = ({ message, inThread }: { message: MessageView; inThread: boolean }) => <Menu items={useItems(message, inThread)} label="Message actions" />
+
 function HoverBar({ message, inThread, openMenu }: { message: MessageView; inThread: boolean; openMenu: (anchor: Anchor) => void }) {
-  const prefs = usePrefs()
   const board = useBoard()
-  const saved = prefs.saved.some((one) => one.id === message.id)
+  const recent = usePref((prefs) => prefs.recentEmoji)
+  const saved = usePref((prefs) => prefs.saved.some((one) => one.id === message.id))
   const me = board.me?.actor ?? ''
   return (
     <div className="hover-bar" role="toolbar" aria-label="Message actions">
-      {prefs.recentEmoji.slice(0, 3).map((name) => <Tip key={name} text={`React with :${name}:`}><button aria-label={`React with ${name}`} onClick={() => void react(message.id, name, !!message.reactions[name]?.includes(me))}><Emoji name={name} /></button></Tip>)}
+      {recent.slice(0, 3).map((name) => <Tip key={name} text={`React with :${name}:`}><button aria-label={`React with ${name}`} onClick={() => void react(message.id, name, !!message.reactions[name]?.includes(me))}><Emoji name={name} /></button></Tip>)}
       <Drop label="Find another reaction" align="end" content={<EmojiPicker pick={(one) => void react(message.id, one.name, false)} />}><SmilePlus size={18} /></Drop>
       {!inThread && <Tip text="Reply in thread"><button aria-label="Reply in thread" onClick={() => openThread(message)}><MessageCircleMore size={18} /></button></Tip>}
       <Tip text={saved ? 'Remove from Later' : 'Save for later'} keys="A"><button aria-label={saved ? 'Remove from Later' : 'Save for later'} onClick={() => toggleSaved(message.id)}>{saved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}</button></Tip>
@@ -172,14 +173,13 @@ function ThreadBar({ message, summary }: { message: MessageView; summary: ReplyS
 
 /** A message, as a row of its channel or its thread. */
 export const Message = memo(function Message({ message, follows = false, inThread = false, summary, flash = false }: { message: MessageView; follows?: boolean; inThread?: boolean; summary?: ReplySummary | undefined; flash?: boolean }) {
-  const prefs = usePrefs()
   const [menu, setMenu] = useState<Anchor | null>(null)
+  // The bar is drawn for the one you're at: three hundred of them would slow everything else.
+  const [near, setNear] = useState(false)
   const isEditing = useEditing(message.id)
-  const items = useItems(message, inThread)
-  const saved = prefs.saved.some((one) => one.id === message.id && !one.done)
+  const saved = usePref((prefs) => prefs.saved.some((one) => one.id === message.id && !one.done))
   const pinned = 'pinned' in message.labels
-  const viewer = useViewer()
-  const mine = message.by.actor === viewer.actor
+  const isMine = () => message.by.actor === getState().me?.actor
   if (message.deleted)
     return (
       <div className="message gone" id={`m-${message.id}`}><div className="gutter"><span className="gone-icon"><Trash2 size={16} /></span></div><div className="message-main"><span className="dim">This message was deleted.</span>{summary && <ThreadBar message={message} summary={summary} />}</div></div>
@@ -188,8 +188,8 @@ export const Message = memo(function Message({ message, follows = false, inThrea
   const keys = (event: React.KeyboardEvent) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return
     const run: Record<string, () => void> = {
-      e: () => mine && startEdit(message.id), r: () => setMenu(null), t: () => openThread(message), ArrowRight: () => openThread(message), a: () => toggleSaved(message.id), p: () => void label(message.id, pinned ? {} : { pinned: 'true' }, pinned ? ['pinned'] : []),
-      u: () => markUnread(message), l: () => void copy(linkTo(message)), m: () => setMenu(event.currentTarget.getBoundingClientRect()), Delete: () => mine && void deleteMessage(message), Backspace: () => mine && void deleteMessage(message),
+      e: () => isMine() && startEdit(message.id), t: () => openThread(message), ArrowRight: () => openThread(message), a: () => toggleSaved(message.id), p: () => void label(message.id, pinned ? {} : { pinned: 'true' }, pinned ? ['pinned'] : []),
+      u: () => markUnread(message), l: () => void copy(linkTo(message)), m: () => setMenu(event.currentTarget.getBoundingClientRect()), Delete: () => isMine() && void deleteMessage(message), Backspace: () => isMine() && void deleteMessage(message),
       ArrowUp: () => sibling(event.currentTarget as HTMLElement, -1), ArrowDown: () => sibling(event.currentTarget as HTMLElement, 1),
     }
     const act = run[event.key]
@@ -199,7 +199,7 @@ export const Message = memo(function Message({ message, follows = false, inThrea
   }
   const continuing = follows && !pinned && !saved
   return (
-    <div className={`message ${continuing ? 'follows' : ''} ${menu ? 'active' : ''} ${isEditing ? 'is-editing' : ''} ${saved ? 'saved' : ''} ${pinned ? 'pinned' : ''} ${flash ? 'flash' : ''}`} id={`m-${message.id}`} tabIndex={0} data-message={message.id} data-at={message.createdAt} onKeyDown={keys}
+    <div className={`message ${continuing ? 'follows' : ''} ${menu ? 'active' : ''} ${isEditing ? 'is-editing' : ''} ${saved ? 'saved' : ''} ${pinned ? 'pinned' : ''} ${flash ? 'flash' : ''}`} id={`m-${message.id}`} tabIndex={0} onPointerEnter={() => setNear(true)} onFocus={() => setNear(true)} onPointerLeave={(event) => !event.currentTarget.contains(document.activeElement) && !covered() && setNear(false)} data-message={message.id} data-at={message.createdAt} onKeyDown={keys}
       onClick={(event) => event.altKey && markUnread(message)}
       onContextMenu={(event) => { if ((event.target as HTMLElement).closest('a, input, .editor') || getSelection()?.toString()) return; event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }) }}>
       {(saved || pinned) && <div className="message-banner">{saved ? <><Bookmark size={12} />Saved for later</> : <><Pin size={12} />Pinned</>}</div>}
@@ -225,8 +225,8 @@ export const Message = memo(function Message({ message, follows = false, inThrea
             {summary && <ThreadBar message={message} summary={summary} />}
           </>)}
       </div>
-      {!isEditing && <HoverBar message={message} inThread={inThread} openMenu={setMenu} />}
-      {menu && <Popover anchor={menu} align={'width' in menu ? 'end' : 'start'} onClose={() => setMenu(null)}><Menu items={items} label="Message actions" /></Popover>}
+      {!isEditing && (near || menu) && <HoverBar message={message} inThread={inThread} openMenu={setMenu} />}
+      {menu && <Popover anchor={menu} align={'width' in menu ? 'end' : 'start'} onClose={() => setMenu(null)}><MessageMenu message={message} inThread={inThread} /></Popover>}
     </div>
   )
 })

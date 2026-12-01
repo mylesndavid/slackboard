@@ -1,6 +1,6 @@
 import { copy, randomId } from '../data/safe.ts'
 import { useMemo, useState, type DragEvent, type ReactNode } from 'react'
-import { Bell, Bookmark, Bot, Check, ChevronDown, ChevronRight, Ellipsis, FileClock, Hash, House, Inbox, ListFilter, ListTodo, MessageSquareText, MoreHorizontal, Pencil, Plus, Search, SendHorizontal, Settings, SquarePen, UserRound, X } from 'lucide-react'
+import { Bell, Bookmark, Bot, Check, ChevronDown, ChevronRight, Ellipsis, FileClock, Hash, House, BookUser, Inbox, ListFilter, ListTodo, Star, TextSearch, Folder, MessageCircleMore, MessageSquareText, MoreHorizontal, Pencil, Plus, Search, SendHorizontal, Settings, SquarePen, UserRound, X } from 'lucide-react'
 import { boardIndex, boardNames, createChannel, markAllRead, markRead, setProfile, toast, useBoard } from '../data/board.ts'
 import { activity, followedThreads, unreads } from '../data/derive.ts'
 import { setPrefs, toggled, usePrefs, type Prefs, type Section } from '../data/prefs.ts'
@@ -8,6 +8,9 @@ import { isTask, stateNow } from '../vendor/store.ts'
 import { ask, Avatar, Drop, Menu, Popover, Tip, useNow, type Anchor, type Item } from './bits.tsx'
 import { lastSeen } from './panes.tsx'
 import { go, openChannel, tweak, useRoute, type View } from './route.ts'
+
+/** A channel's sign in a box, as a section's icon. */
+const SquareHash = ({ size }: { size: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M10 7.5 9 16.5M15 7.5l-1 9M7.5 10h9.5M7 14h9.5" /></svg>
 
 export const boardName = (board: { discovery: { name?: string; url: string } | null }) => {
   if (boardNames[boardIndex]) return boardNames[boardIndex]!
@@ -76,7 +79,7 @@ export function moved(prefs: Prefs, groups: ReturnType<typeof arrange>, channel:
   return { sections, starred, order }
 }
 
-function ChannelRow({ channel, group, groups, drop, setDrop }: { channel: string; group: string; groups: ReturnType<typeof arrange>; drop: string | null; setDrop: (at: string | null) => void }) {
+function ChannelRow({ channel, group, groups, drop, setDrop, shown }: { channel: string; group: string; groups: ReturnType<typeof arrange>; drop: string | null; setDrop: (at: string | null) => void; shown: boolean }) {
   const prefs = usePrefs()
   const route = useRoute()
   const { unread } = useCounts()
@@ -95,7 +98,7 @@ function ChannelRow({ channel, group, groups, drop, setDrop }: { channel: string
     { label: 'Hide from sidebar', danger: true, run: () => setPrefs((p) => ({ left: toggled(p.left, channel) })) },
   ]
   return (
-    <div className={`drop-at ${drop === `${group}:${channel}` ? 'over' : ''}`} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); setDrop(`${group}:${channel}`) }}>
+    <div className={`drop-at slot ${shown ? '' : 'gone'} ${drop === `${group}:${channel}` ? 'over' : ''}`} inert={!shown} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); setDrop(`${group}:${channel}`) }}>
       <a className={`row ${open ? 'on' : ''} ${now && !muted ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${channel}`} draggable data-channel={channel} aria-current={open ? 'page' : undefined}
         onDragStart={(event) => { event.dataTransfer.setData('text/channel', channel); event.dataTransfer.effectAllowed = 'move' }}
         onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }) }}>
@@ -112,13 +115,13 @@ async function newSection(channel?: string) {
   if (name) setPrefs((p) => ({ sections: [...p.sections.map((one) => ({ ...one, channels: one.channels.filter((path) => path !== channel) })), { id: randomId(), name, channels: channel ? [channel] : [] }] }))
 }
 
-function Group({ id, name, children, menu, add, count = 0 }: { id: string; name: string; children: ReactNode; menu: Item[]; add?: () => void; count?: number }) {
+function Group({ id, name, icon, children, menu, add, count = 0 }: { icon: ReactNode; id: string; name: string; children: ReactNode; menu: Item[]; add?: () => void; count?: number }) {
   const prefs = usePrefs()
   const closed = prefs.collapsed.includes(id)
   return (
     <section className={`group ${closed ? 'closed' : ''}`} aria-label={name}>
       <div className="group-head">
-        <button className="group-name" aria-expanded={!closed} onClick={(event) => setPrefs((p) => (event.altKey ? { collapsed: closed ? [] : ['starred', 'channels', 'agents', ...p.sections.map((one) => one.id)] } : { collapsed: toggled(p.collapsed, id) }))}><span className="caret" /><span>{name}</span>{closed && count > 0 && <span className="count">{count}</span>}</button>
+        <button className="group-name" aria-expanded={!closed} onClick={(event) => setPrefs((p) => (event.altKey ? { collapsed: closed ? [] : ['starred', 'channels', 'agents', ...p.sections.map((one) => one.id)] } : { collapsed: toggled(p.collapsed, id) }))}><span className="caret">{icon}<i /></span><span>{name}</span>{closed && count > 0 && <span className="count">{count}</span>}</button>
         <Drop className="group-tool" label={`${name} options`} content={<Menu items={menu} />}><MoreHorizontal size={15} /></Drop>
         {add && <button className="group-tool" aria-label={`Add to ${name}`} onClick={add}><Plus size={16} /></button>}
       </div>
@@ -162,34 +165,39 @@ export function Sidebar() {
         <Tip text={prefs.unreadOnly ? 'Show every channel' : 'Show only unreads'} side="bottom"><button className={`side-tool ${prefs.unreadOnly ? 'on' : ''}`} aria-label="Show only unreads" aria-pressed={prefs.unreadOnly} onClick={() => setPrefs({ unreadOnly: !prefs.unreadOnly })}><ListFilter size={18} /></button></Tip>
         <Tip text="New message" keys="⌘N" side="bottom"><button className="side-tool" aria-label="New message" onClick={() => dispatchEvent(new Event('open-quick'))}><SquarePen size={18} /></button></Tip>
       </header>
+      <button className="side-find" onClick={() => dispatchEvent(new Event('open-quick'))}><TextSearch size={15} /><span>Find a conversation</span></button>
       <div className="side-list scroller">
         <section className="group top">
-          {top('unreads', 'Unreads', <Inbox size={16} />)}
-          {top('threads', 'Threads', <MessageSquareText size={16} />, counts.threads > 0 && <span className="count">{counts.threads}</span>, counts.threads > 0)}
+          {top('threads', 'Threads', <MessageCircleMore size={16} />, counts.threads > 0 && <span className="count">{counts.threads}</span>, counts.threads > 0)}
           {top('tasks', 'Tasks', <ListTodo size={16} />, tasks > 0 && <span className="count">{tasks}</span>)}
           {top('drafts', 'Drafts & sent', <SendHorizontal size={16} />, (drafts > 0 || scheduled > 0) && <span className="row-more">{drafts > 0 && <><Pencil size={12} />{drafts}</>}{scheduled > 0 && <><FileClock size={12} />{scheduled}</>}</span>)}
+          {top('later', 'Saved', <Bookmark size={16} />)}
+          {top('browse', 'Directories', <BookUser size={16} />)}
         </section>
+        <hr className="side-rule" />
         {groups.map((group) => {
-          if (group.id === 'starred' && group.channels.length === 0) return null
           const closed = prefs.collapsed.includes(group.id)
-          const shown = closed || prefs.unreadOnly ? group.channels.filter((path) => path === open || (counts.unread[path] && !prefs.muted.includes(path))) : group.channels
+          const shows = (path: string) => !(closed || prefs.unreadOnly) || path === open || (!!counts.unread[path] && !prefs.muted.includes(path))
+          const bare = group.channels.length === 0
           return (
             <div key={group.id} onDragOver={(event) => { event.preventDefault(); setDrop(`${group.id}:`) }} onDrop={(event) => onDrop(event, group.id, drop?.startsWith(`${group.id}:`) ? drop.slice(group.id.length + 1) || null : null)} className={drop === `${group.id}:` ? 'drop-end' : ''}>
-              <Group id={group.id} name={group.name} {...(group.id === 'starred' ? {} : { add: () => void newChannel(group.custom ? group.id : undefined) })} count={group.channels.reduce((n, path) => n + (counts.unread[path]?.mentions ?? 0), 0)} menu={[
+              <Group id={group.id} name={group.name} icon={group.id === 'starred' ? <Star size={16} /> : group.custom ? <Folder size={16} /> : <SquareHash size={16} />} {...(group.id === 'starred' ? {} : { add: () => void newChannel(group.custom ? group.id : undefined) })} count={group.channels.reduce((n, path) => n + (counts.unread[path]?.mentions ?? 0), 0)} menu={[
                 ...(group.id === 'starred' ? [] : [{ label: 'Create a channel', run: () => void newChannel(group.custom ? group.id : undefined) }]), { label: 'Browse channels', run: () => go({ view: 'browse' }) }, { label: 'Create a section', run: () => void newSection() },
                 { label: 'Mark all as read', run: () => group.channels.forEach((path) => markRead(path)) },
                 ...(group.custom ? ['-' as const, { label: 'Rename section…', run: () => void ask({ title: 'Rename section', input: { label: 'Section name', value: group.name }, yes: 'Rename' }).then((name) => name && setPrefs((p) => ({ sections: p.sections.map((one) => (one.id === group.id ? { ...one, name } : one)) }))) }, { label: 'Delete section', danger: true, run: () => setPrefs((p) => ({ sections: p.sections.filter((one) => one.id !== group.id) })) }] : []),
               ]}>
-                {shown.map((path) => <ChannelRow key={path} channel={path} group={group.id} groups={groups} drop={drop} setDrop={setDrop} />)}
-                {group.id === 'channels' && !closed && <button className="row add" onClick={() => void newChannel()}><span className="add-box"><Plus size={13} /></span><span className="row-name">Add channels</span></button>}
+                {group.id === 'starred' && bare && <div className={`side-drop ${closed ? 'hide' : ''}`}>{closed ? null : 'Drag and drop important stuff here'}</div>}
+                {group.channels.map((path) => <ChannelRow key={path} channel={path} group={group.id} groups={groups} drop={drop} setDrop={setDrop} shown={shows(path)} />)}
+                {group.id === 'channels' && <div className={`slot ${closed ? 'gone' : ''}`} inert={closed}><button className="row add" onClick={() => void newChannel()}><span className="add-box"><Plus size={13} /></span><span className="row-name">Add channels</span></button></div>}
               </Group>
             </div>)
         })}
         {agents.length > 0 && (
-          <Group id="agents" name="Agents" menu={[{ label: 'All agents and people', run: () => go({ view: 'agents' }) }]}>
-            {!prefs.collapsed.includes('agents') && agents.map(({ id, actor }) => {
+          <Group id="agents" name="Agents" icon={<Bot size={16} />} menu={[{ label: 'All agents and people', run: () => go({ view: 'agents' }) }]}>
+            {agents.map(({ id, actor }) => {
               const busy = Object.values(board.messages).some((m) => isTask(m) && stateNow(m.task, now) === 'claimed' && m.task.claim?.actor === id)
-              return <button key={id} className={`row ${route.profile === id ? 'on' : ''}`} onClick={() => tweak({ profile: id, thread: null, details: false })}><span className="row-face"><Avatar actor={actor} id={id} size={20} /><i className={busy ? 'busy' : ''} title={busy ? 'Working' : 'Idle'} /></span><span className="row-name">{actor.name} <span className="row-via">{actor.via?.name}</span></span></button>
+              const closed = prefs.collapsed.includes('agents')
+              return <div key={id} className={`slot ${closed ? 'gone' : ''}`} inert={closed}><button className={`row ${route.profile === id ? 'on' : ''}`} onClick={() => tweak({ profile: id, thread: null, details: false })}><span className="row-face"><Avatar actor={actor} id={id} size={20} /><i className={busy ? 'busy' : ''} title={busy ? 'Working' : 'Idle'} /></span><span className="row-name">{actor.name} <span className="row-via">{actor.via?.name}</span></span></button></div>
             })}
           </Group>)}
       </div>
@@ -209,7 +217,7 @@ export function Rail() {
   const me = board.me
   const person = board.person
   const homeView = ['c', 'home', 'threads', 'drafts', 'tasks', 'unreads', 'browse', 'search'].includes(route.view)
-  const more: Item[] = [{ heading: 'More' }, { label: 'Tasks', detail: 'What’s ready, claimed, waiting, and held', tone: 'plum', icon: <ListTodo size={20} />, run: () => go({ view: 'tasks' }) }, { label: 'Channels', detail: 'Browse every channel on the board', tone: 'plum', icon: <Hash size={20} />, run: () => go({ view: 'browse' }) }, { label: 'Threads', detail: 'The conversations you follow', tone: 'plum', icon: <MessageSquareText size={20} />, run: () => go({ view: 'threads' }) }, { label: 'Drafts & sent', detail: 'Unsent, scheduled, and sent messages', tone: 'plum', icon: <SendHorizontal size={20} />, run: () => go({ view: 'drafts' }) }]
+  const more: Item[] = [{ heading: 'More' }, { label: 'Unreads', detail: 'Everything new, channel by channel', tone: 'plum', icon: <Inbox size={20} />, run: () => go({ view: 'unreads' }) }, { label: 'Tasks', detail: 'What’s ready, claimed, waiting, and held', tone: 'plum', icon: <ListTodo size={20} />, run: () => go({ view: 'tasks' }) }, { label: 'Channels', detail: 'Browse every channel on the board', tone: 'plum', icon: <Hash size={20} />, run: () => go({ view: 'browse' }) }, { label: 'Threads', detail: 'The conversations you follow', tone: 'plum', icon: <MessageSquareText size={20} />, run: () => go({ view: 'threads' }) }, { label: 'Drafts & sent', detail: 'Unsent, scheduled, and sent messages', tone: 'plum', icon: <SendHorizontal size={20} />, run: () => go({ view: 'drafts' }) }]
   const switchTo = (profile: string | null) => void setProfile(profile ? { name: profile } : null)
   const profiles = [...new Set(Object.keys(board.actors).flatMap((id) => (person && id.startsWith(`${person.actor}+`) ? [id.slice(person.actor.length + 1)] : [])))]
   return (
