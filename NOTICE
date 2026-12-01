@@ -1,0 +1,5 @@
+tackboard
+Not affiliated with, endorsed by, or sponsored by Slack Technologies, Salesforce, or Vercel.
+
+src/vendor/ and parts of src/data/ and server/ are adapted from vercel/board
+(https://github.com/vercel/board), Copyright Vercel, Inc., licensed under the Apache License 2.0.
