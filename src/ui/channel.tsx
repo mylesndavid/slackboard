@@ -8,6 +8,7 @@ import { getPrefs, setPrefs, toggled, usePrefs } from '../data/prefs.ts'
 import { byWritten, channelRows, channelThreads, continues, isTask, listingOf, matches, stateNow, type ChannelThread, type Pending } from '../vendor/store.ts'
 import { ask, Avatar, Drop, Menu, Tip, useNow } from './bits.tsx'
 import { ChannelIcon } from './bits-board.tsx'
+import { ConnectButton } from './connect.tsx'
 import { Composer, type ComposerHandle } from './composer.tsx'
 import { DayDivider, FileCard, Files, Found, Message, PendingMessage, seen, startEdit } from './message.tsx'
 import { TaskCard } from './task.tsx'
@@ -49,6 +50,7 @@ function ChannelHeader({ channel }: { channel: string }) {
         {muted && <BellOff size={14} className="dim" />}
         <span className="grow" />
         <Tip text="Who’s written here" side="bottom"><button className="head-button faces" aria-label={many(people.length, 'person', 'people')} onClick={() => tweak({ details: true, thread: null, profile: null })}>{people.slice(0, 3).map((id) => <Avatar key={id} actor={board.actors[id]} id={id} size={20} />)}<span>{people.length}</span></button></Tip>
+        <ConnectButton channel={channel} />
         <Tip text="Channel details" side="bottom"><button className="head-button" aria-label="Channel details" onClick={() => tweak({ details: !route.details, thread: null, profile: null })}><Info size={17} /></button></Tip>
       </div>
       <div className="tabs" role="tablist">

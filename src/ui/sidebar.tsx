@@ -1,11 +1,12 @@
 import { copy, randomId } from '../data/safe.ts'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import {ArrowDown, ArrowUp, Bell, BookUser, Bookmark, Bot, Check, ChevronDown, ChevronRight, CircleCheck, FileClock, Files as FilesIcon, Folder, Hash, House, Inbox, ListTodo, MessageCircleMore, Moon, MoreHorizontal, Pencil, Plus, Search, SendHorizontal, Settings, SquarePen, Star, TextSearch, UserRound, X} from 'lucide-react'
+import {ArrowDown, ArrowUp, Bell, BookUser, Bookmark, Bot, Check, ChevronDown, ChevronRight, CircleCheck, FileClock, Files as FilesIcon, Folder, Hash, House, Inbox, ListTodo, MessageCircleMore, Moon, MoreHorizontal, Pencil, Plug, Plus, Search, SendHorizontal, Settings, SquarePen, Star, TextSearch, UserRound, X} from 'lucide-react'
 import { boardIndex, boardNames, createChannel, markAllRead, markRead, setProfile, toast, useBoard } from '../data/board.ts'
 import { activity, followedThreads, unreads } from '../data/derive.ts'
 import { setPrefs, toggled, usePrefs, type Prefs, type Section } from '../data/prefs.ts'
 import { isTask, stateNow } from '../vendor/store.ts'
 import { ask, Avatar, Drop, Menu, Popover, Tip, useNow, type Anchor, type Item } from './bits.tsx'
+import { openConnect } from './connect.tsx'
 import { ChannelIcon } from './bits-board.tsx'
 import { lastSeen } from './panes.tsx'
 import { go, openChannel, tweak, useRoute, type View } from './route.ts'
@@ -198,6 +199,7 @@ export function Sidebar() {
       <header className="side-head">
         <Drop className="side-name" content={<Menu items={[
           { heading: boardName(board) },
+          { label: 'Connect an agent', icon: <Plug size={16} />, run: () => openConnect(document.querySelector('.side-name')!.getBoundingClientRect(), null) }, '-',
           { label: 'Create a channel', icon: <Plus size={16} />, run: () => void newChannel() }, { label: 'Create a section', icon: <ChevronRight size={16} />, run: () => void newSection() },
           { label: 'Mark everything as read', icon: <Check size={16} />, keys: '⇧Esc', run: markAllRead }, '-',
           { label: 'Preferences', icon: <Settings size={16} />, keys: '⌘,', run: () => dispatchEvent(new Event('open-settings')) },

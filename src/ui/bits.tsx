@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Bot, X } from 'lucide-react'
+import { Bot, Check, ChevronDown, Search, X } from 'lucide-react'
 import type { ActorView, MessageView } from '@vercel/board'
 
 const COLORS = ['#b5446e', '#5b5fc7', '#1f7a8c', '#a65e2e', '#3a7d44', '#7b4ea3', '#c0392b', '#2d6cdf', '#8a6d1d', '#4a6572']
@@ -76,21 +76,29 @@ function useLayer(onClose: () => void) {
 }
 
 export type Anchor = DOMRect | { x: number; y: number }
-export function Popover({ anchor, onClose, children, align = 'start', className = '', above = false, beside = false }: { anchor: Anchor; onClose: () => void; children: ReactNode; align?: 'start' | 'end'; className?: string; above?: boolean; beside?: boolean }) {
+export function Popover({ anchor, onClose, children, align = 'start', className = '', above = false, beside = false, under = false }: { anchor: Anchor; onClose: () => void; children: ReactNode; align?: 'start' | 'end'; className?: string; above?: boolean; beside?: boolean; under?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden', left: 0, top: 0 })
+  const [style, setStyle] = useState<CSSProperties>({ opacity: 0, left: 0, top: 0 })
   useLayer(onClose)
   useLayoutEffect(() => {
-    const box = ref.current!.getBoundingClientRect()
+    const place = () => {
+    const box = { width: ref.current!.offsetWidth, height: ref.current!.offsetHeight }
     const rect = 'x' in anchor && !('width' in anchor) ? new DOMRect(anchor.x, anchor.y, 0, 0) : (anchor as DOMRect)
     let left = align === 'end' ? rect.right - box.width : rect.left
     let top = above ? rect.top - box.height - 6 : rect.bottom + 6
-    if (!above && top + box.height > innerHeight - 8) top = rect.top - box.height - 6
+    if (!above && !under && top + box.height > innerHeight - 8) top = rect.top - box.height - 6
     if (beside && innerWidth > 760) [left, top] = [rect.right + 14, rect.top + rect.height / 2 - box.height / 2]
     left = Math.max(8, Math.min(left, innerWidth - box.width - 8))
-    top = Math.max(8, Math.min(top, innerHeight - box.height - 8))
-    setStyle({ left, top })
+    if (!under) top = Math.max(8, Math.min(top, innerHeight - box.height - 8))
+    // One that stays under what opened it scrolls in the room there is.
+    setStyle({ left, top, ...(under ? { maxHeight: innerHeight - top - 8 } : {}) })
+    }
+    place()
+    // What's in it can come later, or grow.
+    const size = new ResizeObserver(place)
+    size.observe(ref.current!)
     ;(ref.current!.querySelector<HTMLElement>('[data-autofocus], input') ?? ref.current!.querySelector<HTMLElement>('[role=menuitem]'))?.focus({ preventScroll: true })
+    return () => size.disconnect()
   }, [])
   return createPortal(
     <Close value={onClose}>
@@ -125,6 +133,32 @@ export function Menu({ items, label }: { items: Item[]; label?: string }) {
           </button>
         ))}
     </div>
+  )
+}
+
+/** A choice from a list, found by typing when the list is long. */
+export function Choose<T extends string | number>({ value, options, set, label }: { value: T; options: [T, string][]; set: (value: T) => void; label: string }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const [typed, setTyped] = useState('')
+  const found = options.filter(([, name]) => name.toLowerCase().includes(typed.toLowerCase()))
+  const close = () => (setAnchor(null), setTyped(''))
+  const take = (one: T) => (set(one), close())
+  const move = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[role=option]')]
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && found[0]) return event.preventDefault(), take(found[0][0])
+    const to = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (!to) return
+    event.preventDefault()
+    all[(all.indexOf(document.activeElement as HTMLElement) + to + all.length) % all.length]?.focus()
+  }
+  return (
+    <>
+      <button type="button" className={`choose ${anchor ? 'open' : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={!!anchor} onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}><span>{options.find(([one]) => one === value)?.[1] ?? String(value)}</span><ChevronDown size={14} /></button>
+      {anchor && <Popover anchor={anchor} onClose={close} className="choose-pop"><div onKeyDown={move} style={{ minWidth: anchor.width }}>
+        {options.length > 6 && <label className="connect-find"><Search size={14} /><input data-autofocus aria-label={`Find: ${label}`} placeholder="Find" value={typed} onChange={(event) => setTyped(event.target.value)} /></label>}
+        <div className="choose-list" role="listbox" aria-label={label}>{found.map(([one, name], i) => <button key={one} role="option" aria-selected={one === value} {...(options.length <= 6 && (one === value || (i === 0 && !options.some(([o]) => o === value))) ? { 'data-autofocus': true } : {})} onClick={() => take(one)}><span>{name}</span>{one === value && <Check size={14} />}</button>)}{found.length === 0 && <p className="dim connect-none">Nothing by that name.</p>}</div>
+      </div></Popover>}
+    </>
   )
 }
 

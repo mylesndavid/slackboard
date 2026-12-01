@@ -3,6 +3,7 @@ import { join } from 'node:path'
 // The server as it's built: each test has a board of its own.
 import { demoBoard } from '../dist/server/demo.js'
 import { handleBoard } from '../dist/server/boards.js'
+import { Passes } from '../dist/server/passes.js'
 import { startServer } from '../dist/server/proxy.js'
 
 export type Demo = Awaited<ReturnType<typeof demoBoard>>
@@ -13,7 +14,7 @@ export const test = base.extend<{ demo: Demo; url: string; open: (hash?: string)
     demo.stop()
   },
   url: async ({ demo }, use) => {
-    const server = await startServer({ boards: [handleBoard('Juniper Labs', demo.board)], appDir: join(import.meta.dirname, '../dist/app'), port: 0 })
+    const server = await startServer({ boards: [handleBoard('Juniper Labs', demo.board, new Passes())], appDir: join(import.meta.dirname, '../dist/app'), port: 0 })
     await use(server.url)
     await server.close()
   },

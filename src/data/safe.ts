@@ -25,3 +25,17 @@ export async function copy(text: string): Promise<boolean> {
     area.remove()
   }
 }
+
+/** Copies a text that's on its way, in the press that asked for it: Safari takes a promise, and others wait a moment. */
+export async function copySoon(text: Promise<string>): Promise<boolean> {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then((said) => new Blob([said], { type: 'text/plain' })) })])
+      await text
+      return true
+    } catch {
+      // What was on its way failed, and says why, or the browser wouldn't: then as any text is.
+    }
+  }
+  return copy(await text)
+}

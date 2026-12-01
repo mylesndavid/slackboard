@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { environmentBoard, handleBoard, urlBoard } from './boards.ts'
+import { Passes } from './passes.ts'
 import { startServer, type Upstream } from './proxy.ts'
 
 const HELP = `tackboard: a channel-and-thread client for any vercel/board
@@ -31,7 +32,7 @@ if (values.demo) {
   const { demoBoard } = await import('./demo.ts')
   const demo = await demoBoard()
   stopDemo = demo.stop
-  boards.push(handleBoard(values.name ?? 'Juniper Labs', demo.board))
+  boards.push(handleBoard(values.name ?? 'Juniper Labs', demo.board, new Passes()))
 } else if (process.env.BOARD_URL || !values.board?.length) boards.push(environmentBoard(values.name ?? ''))
 for (const entry of values.board ?? []) {
   const at = entry.indexOf('=')

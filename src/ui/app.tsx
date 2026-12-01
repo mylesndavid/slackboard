@@ -6,6 +6,7 @@ import { getPrefs, setPrefs, usePrefs } from '../data/prefs.ts'
 import { Asker, Avatar, covered, Drop, Menu, Modal, Tip } from './bits.tsx'
 import { Channel, newTask, Skeleton, ThreadPane } from './channel.tsx'
 import { ChannelIcon } from './bits-board.tsx'
+import { Connect } from './connect.tsx'
 import { CMD } from './composer.tsx'
 import { DetailsPane, ProfilePane } from './panes.tsx'
 import { arrange, boardName, Rail, Sidebar, useCounts } from './sidebar.tsx'
@@ -337,6 +338,7 @@ export function App() {
       {(modal === 'quick' || modal === 'search') && <Quick key={modal + quickText} searching={modal === 'search'} search={quickText} onClose={() => setModal(null)} />}
       {modal === 'settings' && <Settings onClose={() => setModal(null)} />}
       {modal === 'keys' && <Keys onClose={() => setModal(null)} />}
+      <Connect />
       <Asker />
       <div className="toasts" role="status" aria-live="polite">{board.toasts.map((one) => <div key={one.id} className="toast"><span>{one.text}</span>{one.undo && <button onClick={() => { one.undo!(); dismiss(one.id) }}>Undo</button>}<button aria-label="Dismiss" onClick={() => dismiss(one.id)}><X size={15} /></button></div>)}</div>
     </div>

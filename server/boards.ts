@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { board } from '@vercel/board'
+import type { Passes } from './passes.ts'
 import type { Profile, Upstream } from './proxy.ts'
 
 type Requester = { request(path: string, init: object): Promise<Response> }
@@ -14,9 +15,9 @@ export function environmentBoard(name: string): Upstream {
 }
 
 /** A handle in this process, such as the demo's. */
-export function handleBoard(name: string, handle: unknown): Upstream {
+export function handleBoard(name: string, handle: unknown, passes?: Passes): Upstream {
   const team = handle as Requester
-  return { name, request: (path, init) => team.request(path, init) }
+  return { name, request: (path, init) => team.request(path, init), ...(passes ? { passes } : {}) }
 }
 
 /** The token `vb serve` left for a board on this machine. */

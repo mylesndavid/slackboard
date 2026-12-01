@@ -4,6 +4,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join } from 'node:path'
+import { canOf, withheld, type Passes } from './passes.ts'
 
 export type Profile = { name: string; avatar?: string } | null
 
@@ -14,6 +15,8 @@ export type Upstream = {
     path: string,
     init: { method: string; headers: Record<string, string>; body?: Uint8Array<ArrayBuffer>; signal: AbortSignal; as: Profile },
   ): Promise<Response>
+  /** Set on a board this server keeps itself: who it lets in. Any other board is its own server's to let anyone in to. */
+  passes?: Passes
 }
 
 const JSON_MAX = 1024 * 1024
@@ -76,13 +79,7 @@ export async function startServer(options: { boards: Upstream[]; appDir: string;
 
   async function proxy(request: IncomingMessage, response: ServerResponse, url: URL) {
     const reading = request.method === 'GET' || request.method === 'HEAD'
-    const site = request.headers['sec-fetch-site']
-    if (
-      !same(String(request.headers['x-page-token'] ?? ''), token) ||
-      (site !== undefined && site !== 'same-origin') ||
-      (!reading && !origins.has(String(request.headers.origin)))
-    )
-      return json(response, 403, 'forbidden', 'the board is reachable only from its own page')
+    if (!ours(request)) return json(response, 403, 'forbidden', 'the board is reachable only from its own page')
     const match = /^\/board\/(\d{1,3})(\/.*)?$/.exec(url.pathname)
     const board = match ? boards[Number(match[1])] : undefined
     if (!board) return json(response, 404, 'no_board', 'no such board here')
@@ -127,6 +124,86 @@ export async function startServer(options: { boards: Upstream[]; appDir: string;
     }
   }
 
+  /** Whether a request is this page's: it has the run's token, and it comes from here. */
+  const ours = (request: IncomingMessage) => {
+    const site = request.headers['sec-fetch-site']
+    const reading = request.method === 'GET' || request.method === 'HEAD'
+    return same(String(request.headers['x-page-token'] ?? ''), token) && (site === undefined || site === 'same-origin') && (reading || origins.has(String(request.headers.origin)))
+  }
+
+  /** The page's own: which passes there are, a new one, and one's end. */
+  async function connect(request: IncomingMessage, response: ServerResponse, url: URL) {
+    if (!ours(request)) return json(response, 403, 'forbidden', 'only the page asks for this')
+    const match = /^\/connect\/(\d{1,3})(?:\/([A-Za-z0-9_-]{1,40})\/remove)?$/.exec(url.pathname)
+    const board = match ? boards[Number(match[1])] : undefined
+    if (!board) return json(response, 404, 'no_board', 'no such board here')
+    const answer = (status: number, body: unknown) => send(response, status, 'application/json', JSON.stringify(body))
+    if (request.method === 'GET' && !match![2]) return answer(200, { hosted: board.passes !== undefined, passes: board.passes?.list() ?? [] })
+    if (request.method !== 'POST') return json(response, 405, 'method', 'GET and POST only')
+    if (!board.passes) return json(response, 501, 'no_passes', 'this board makes its own tokens')
+    if (match![2]) return answer(200, { removed: board.passes.remove(match![2]) })
+    let input: Record<string, unknown>
+    try {
+      input = JSON.parse(Buffer.from(await read(request, 4096)).toString('utf8')) as Record<string, unknown>
+    } catch {
+      return json(response, 400, 'invalid', 'that isn’t JSON')
+    }
+    const made = board.passes.make(input && typeof input === 'object' ? input : {})
+    return 'problem' in made ? json(response, 400, 'invalid', made.problem) : answer(200, made)
+  }
+
+  /**
+   * The door for agents, on a board this server keeps: Board's protocol, for whoever holds a pass, as its
+   * name and in its channel. The pass never goes on: the board sees its person, narrowed by `x-board-can`.
+   */
+  async function door(request: IncomingMessage, response: ServerResponse, url: URL) {
+    const match = /^\/api\/board\/(\d{1,3})(\/.*)?$/.exec(url.pathname)
+    const board = match ? boards[Number(match[1])] : undefined
+    const passes = board?.passes
+    if (!board || !passes) return json(response, 404, 'no_board', 'no board is kept here')
+    // A program sends neither: no page in a browser gets in here.
+    if (request.headers.origin !== undefined || request.headers['sec-fetch-site'] !== undefined) return json(response, 403, 'forbidden', 'this is for agents')
+    const path = (match![2] ?? '/').replace(/(.)\/+$/, '$1')
+    const reading = request.method === 'GET'
+    if (!reading && request.method !== 'POST') return json(response, 405, 'method', 'GET and POST only')
+    if (climbs(path) || withheld(path)) return json(response, 403, 'forbidden', 'a pass doesn’t reach that')
+    const controller = new AbortController()
+    response.on('close', () => controller.abort())
+    const open = path === '/' && reading
+    const bearer = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '')?.[1]
+    const pass = bearer ? passes.find(bearer) : undefined
+    if (!pass && !open) return json(response, 401, 'unauthorized', bearer ? 'this pass ended or was removed' : 'set BOARD_TOKEN to a pass')
+    const streams = url.searchParams.get('wait') || (request.headers.accept ?? '').includes('text/event-stream')
+    const done = pass ? passes.using(pass, controller, path === '/events' && streams ? { tags: url.searchParams.has('mentions') } : null) : () => {}
+    try {
+      const body = reading ? undefined : await read(request, path === '/attachments' ? UPLOAD_MAX : JSON_MAX)
+      const headers: Record<string, string> = pass ? { 'x-board-can': canOf(pass) } : {}
+      for (const name of ['content-type', 'accept', 'x-board-filename']) {
+        const value = request.headers[name]
+        if (typeof value === 'string') headers[name] = value
+      }
+      const upstream = await board.request(`${path}${url.search}`, { method: request.method!, headers, signal: controller.signal, as: pass ? { name: pass.name } : null, ...(body ? { body } : {}) })
+      if (open && upstream.ok) {
+        // Where the board is, as whoever asked reached it.
+        const said = (await upstream.json()) as Record<string, unknown>
+        const at = `http://${request.headers.host}/api/board/${match![1]}`
+        return send(response, 200, 'application/json', JSON.stringify({ ...said, url: at, audience: at }))
+      }
+      response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" })
+      const cut = () => response.destroy()
+      controller.signal.addEventListener('abort', cut, { once: true })
+      if (upstream.body) for await (const chunk of upstream.body) response.write(chunk)
+      response.end()
+    } catch (error) {
+      if (error instanceof TooLarge) return json(response, 413, 'too_large', error.message)
+      if (response.headersSent) return void response.end()
+      if (controller.signal.aborted) return response.writable ? json(response, 401, 'unauthorized', 'this pass ended or was removed') : undefined
+      json(response, 502, 'unreachable', `the board didn't answer: ${(error as Error).message}`)
+    } finally {
+      done()
+    }
+  }
+
   function handle(request: IncomingMessage, response: ServerResponse) {
     let url: URL
     try {
@@ -138,6 +215,8 @@ export async function startServer(options: { boards: Upstream[]; appDir: string;
       return send(response, 421, 'text/plain; charset=utf-8', 'wrong host')
     if (url.pathname.startsWith('/board/'))
       return void proxy(request, response, url).catch(() => (response.headersSent ? response.end() : json(response, 500, 'error', 'error')))
+    if (url.pathname.startsWith('/connect/') || url.pathname.startsWith('/api/board'))
+      return void (url.pathname.startsWith('/connect/') ? connect : door)(request, response, url).catch(() => (response.headersSent ? response.end() : json(response, 500, 'error', 'error')))
     if (request.method !== 'GET' && request.method !== 'HEAD') return send(response, 405, 'text/plain; charset=utf-8', 'method not allowed')
     const file = files.get(url.pathname)
     if (file)

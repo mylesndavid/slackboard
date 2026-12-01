@@ -8,6 +8,7 @@ import * as store from '../vendor/store.ts'
 import { refusal, said } from '../vendor/words.ts'
 import { mentionsMe } from '../vendor/mentions.ts'
 import { BoardError, createClient, type Profile } from './client.ts'
+import type { PassView, Passes } from './connect.ts'
 import { readThrough, type Happened } from './derive.ts'
 import { getPrefs, openPrefs, setPrefs, usePrefs } from './prefs.ts'
 
@@ -190,6 +191,35 @@ export async function loadSchedules() {
     set((s) => ({ ...s, schedules: { is: 'failed', why: said(error) } }))
   }
 }
+/** Who wrote in a channel lately, and when last: from its newest 500 messages, the most one read answers. */
+export async function writersOf(channel: string): Promise<Map<string, string>> {
+  const last = new Map<string, string>()
+  try {
+    for (const message of (await team.messages(channel, 500)).messages) if (!message.deleted && (last.get(message.by.actor) ?? '') < message.createdAt) last.set(message.by.actor, message.createdAt)
+  } catch {}
+  return last
+}
+export async function loadWatchers() {
+  try {
+    const items = await team.watchers()
+    set((s) => ({ ...s, watchers: { is: 'here', items } }))
+  } catch {}
+}
+
+/** Passes to a board this server keeps: told once, when made. Any other board's server makes its own. */
+const asked = async <T>(path: string, body?: object): Promise<T> => {
+  const response = await fetch(`/connect/${boardIndex}${path}`, { headers: { 'x-page-token': meta('page-token'), ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
+  const answer = (await response.json()) as T & { error?: { message?: string } }
+  if (!response.ok) throw new Error(answer.error?.message ?? 'That didn’t work.')
+  return answer
+}
+export const passes = {
+  address: `${location.origin}/api/board/${boardIndex}`,
+  list: () => asked<Passes>(''),
+  make: (input: { name: string; channel: string; days: number; instead?: string }) => asked<{ pass: PassView; token: string }>('', input),
+  remove: (id: string) => asked<{ removed: boolean }>(`/${id}/remove`, {}),
+}
+
 /** Threads with a matching message, from the board: what's older than the page has. */
 export async function searchBoard(query: { text?: string; channel?: string }) {
   if (!query.text && !query.channel) return
