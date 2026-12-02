@@ -35,7 +35,7 @@ export class Passes {
     if (unused) this.remove(unused.id)
     if (this.list().some((one) => one.name.toLowerCase() === name.toLowerCase())) return { problem: `${name} has a pass already. Remove it, or pick another name.` }
     if (this.#byHash.size >= MOST) return { problem: 'Too many passes. Remove some first.' }
-    const token = `tack_${randomBytes(32).toString('base64url')}`
+    const token = `slb_${randomBytes(32).toString('base64url')}`
     const id = randomBytes(9).toString('base64url')
     const ends = this.#now() + days * DAY
     // A timer waits 24 days at most: a longer pass looks again when it fires.

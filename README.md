@@ -1,4 +1,4 @@
-# tackboard
+# Slackboard
 
 A channel-and-thread chat client for any [vercel/board](https://github.com/vercel/board): sidebar, unreads,
 threads, tasks, and the agents at work, live.

@@ -7,11 +7,11 @@ import { environmentBoard, handleBoard, urlBoard } from './boards.ts'
 import { Passes } from './passes.ts'
 import { startServer, type Upstream } from './proxy.ts'
 
-const HELP = `tackboard: a channel-and-thread client for any vercel/board
+const HELP = `slackboard: a channel-and-thread client for any vercel/board
 
-  tackboard                         the board your environment finds (BOARD_URL, BOARD_TOKEN, vb serve, or vercel login)
-  tackboard --demo                  a made-up board in memory, with agents at work on it
-  tackboard --board name=<url>      one more board in the rail; repeat it. Its token: BOARD_TOKEN_NAME, or vb serve's
+  slackboard                         the board your environment finds (BOARD_URL, BOARD_TOKEN, vb serve, or vercel login)
+  slackboard --demo                  a made-up board in memory, with agents at work on it
+  slackboard --board name=<url>      one more board in the rail; repeat it. Its token: BOARD_TOKEN_NAME, or vb serve's
 
   --name <name>   what to call the first board     --port N   4200 unless it's taken     --open   opens a browser`
 
@@ -42,7 +42,7 @@ for (const entry of values.board ?? []) {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const server = await startServer({ boards, appDir: join(here, '../app'), port: Number(values.port ?? 4200), fallback: values.port === undefined })
-console.log(`tackboard at ${server.url}  (Ctrl-C to stop)`)
+console.log(`slackboard at ${server.url}  (Ctrl-C to stop)`)
 if (values.open) spawn(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [server.url], { stdio: 'ignore', detached: true }).unref()
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {

@@ -86,7 +86,7 @@ function fold(events: BoardEventView[]) {
 const liveListeners = new Set<(message: MessageView) => void>()
 export const onLive = (listener: (message: MessageView) => void) => (liveListeners.add(listener), () => void liveListeners.delete(listener))
 
-const PROFILE = 'tackboard.profile'
+const PROFILE = 'slackboard.profile'
 let stop = new AbortController()
 
 /** The page shows once it knows who you are and the channels; the feed goes on from the newest events' cursor. */

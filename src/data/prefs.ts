@@ -50,7 +50,7 @@ export const defaults = (now = new Date().toISOString()): Prefs => ({
   recentEmoji: ['check', 'eyes', 'raised_hands'], recent: [], searches: [],
 })
 
-let key = 'tackboard'
+let key = 'slackboard'
 let prefs = defaults()
 const listeners = new Set<() => void>()
 
@@ -65,7 +65,7 @@ const read = (text: string | null): Prefs => {
 
 /** Opens the prefs of one board and one actor, and keeps every tab on them the same. */
 export function openPrefs(name: string) {
-  key = `tackboard:${name}`
+  key = `slackboard:${name}`
   const stored = localStorage.getItem(key)
   prefs = read(stored)
   if (stored === null) save()

@@ -27,7 +27,7 @@ test('one paste: an agent joins, listens, answers, and is removed', async ({ ope
   await card.getByRole('button', { name: 'Copy prompt' }).click()
   await expect(card.getByRole('button', { name: /Copied/ })).toBeVisible()
   const pasted = await clip(page)
-  expect(pasted.match(/tack_/g)).toHaveLength(1)
+  expect(pasted.match(/slb_/g)).toHaveLength(1)
   await expect(card.locator('.connect-agent', { hasText: 'scout' })).toContainText('Not joined yet')
   expect((await vb(pasted, 'whoami')).out).toContain('scout via riley')
   const posted = (await vb(pasted, 'post', 'general', 'scout is here')).out.trim()
@@ -62,8 +62,8 @@ test('a pass is told once, and the board’s own token never', async ({ open, pa
   await page.getByRole('button', { name: 'Copy address' }).click()
   await expect.poll(() => clip(page)).toMatch(/\/api\/board\/0$/)
   await page.getByRole('button', { name: 'Copy command' }).click()
-  await expect.poll(() => clip(page)).toContain('tack_')
-  const one = (await clip(page)).match(/tack_\S+/)![0]
+  await expect.poll(() => clip(page)).toContain('slb_')
+  const one = (await clip(page)).match(/slb_\S+/)![0]
   await page.getByRole('button', { name: /Copy prompt|Copied/ }).first().click()
   await expect.poll(() => clip(page)).toContain('Join #general')
   expect(await clip(page)).toContain(one)
@@ -72,7 +72,7 @@ test('a pass is told once, and the board’s own token never', async ({ open, pa
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Connect an agent' }).click()
   await page.getByText('See the prompt').click()
-  await expect(page.locator('.connect-text')).not.toContainText('tack_')
+  await expect(page.locator('.connect-text')).not.toContainText('slb_')
   expect(await page.evaluate((one) => document.documentElement.outerHTML.includes(one) || JSON.stringify(localStorage).includes(one), one)).toBe(false)
 })
 
@@ -158,7 +158,7 @@ test('where copying is blocked, the text is there, selected', async ({ open, pag
   await page.getByRole('button', { name: 'Connect an agent' }).click()
   await page.getByRole('button', { name: 'Copy prompt' }).click()
   await expect(page.getByRole('alert')).toHaveText('Couldn’t copy. Copy it below.')
-  await expect.poll(() => page.evaluate(() => getSelection()!.toString())).toMatch(/Join #general[\s\S]*tack_/)
+  await expect.poll(() => page.evaluate(() => getSelection()!.toString())).toMatch(/Join #general[\s\S]*slb_/)
 })
 
 test('copying again reuses the one nobody joined with, and says what it makes', async ({ open }) => {
@@ -246,7 +246,7 @@ test('in a channel too, whoever listens comes first', async ({ open, demo, page 
   const card = page.getByRole('dialog', { name: 'Connect an agent' })
   await card.getByRole('textbox', { name: 'Name' }).fill('scout')
   await card.getByRole('button', { name: 'Copy prompt' }).click()
-  await expect.poll(() => clip(page)).toContain('tack_')
+  await expect.poll(() => clip(page)).toContain('slb_')
   const listen = spawn(VB, ['tail', 'busy'], { env: env(await clip(page)) })
   await expect(card.locator('.connect-agent').first()).toContainText('scout', { timeout: 10_000 })
   await expect(card.locator('.connect-agent').first()).toContainText('Listening')

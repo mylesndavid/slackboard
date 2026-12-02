@@ -1,4 +1,4 @@
-tackboard
+Slackboard
 Not affiliated with, endorsed by, or sponsored by Slack Technologies, Salesforce, or Vercel.
 
 src/vendor/ and parts of src/data/ and server/ are adapted from vercel/board

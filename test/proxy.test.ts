@@ -9,7 +9,7 @@ let server: Awaited<ReturnType<typeof startServer>>
 const asked: { path: string; init: { method: string; as: unknown; headers: Record<string, string> } }[] = []
 let token = ''
 beforeAll(async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'tackboard-'))
+  const dir = await mkdtemp(join(tmpdir(), 'slackboard-'))
   await mkdir(join(dir, 'assets'))
   await writeFile(join(dir, 'index.html'), '<head><!--server--></head>')
   await writeFile(join(dir, 'assets/a.js'), '1')

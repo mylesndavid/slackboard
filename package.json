@@ -1,5 +1,5 @@
 {
-  "name": "tackboard",
+  "name": "slackboard",
   "version": "0.1.0",
   "private": true,
   "description": "A channel-and-thread chat client for any vercel/board: sidebar, threads, tasks and agents, live.",
@@ -9,7 +9,7 @@
     "node": ">=22.18"
   },
   "bin": {
-    "tackboard": "./dist/server/cli.js"
+    "slackboard": "./dist/server/cli.js"
   },
   "files": [
     "dist",

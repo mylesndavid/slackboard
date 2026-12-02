@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { command, freeName, hears, prompt, quoted, signInOf, watching, type Joining } from '../src/data/connect.ts'
 import { canOf, Passes, withheld } from '../server/passes.ts'
 
-const joining: Joining = { board: 'Juniper', address: 'http://127.0.0.1:4200/api/board/0', channel: 'dev/api', name: 'claude', signIn: 'pass', token: 'tack_x', ends: '2026-12-08T10:00:00Z' }
+const joining: Joining = { board: 'Juniper', address: 'http://127.0.0.1:4200/api/board/0', channel: 'dev/api', name: 'claude', signIn: 'pass', token: 'slb_x', ends: '2026-12-08T10:00:00Z' }
 describe('what’s pasted', () => {
   it('has one token for a pass, a blank where its server gives one, and none elsewhere', () => {
-    expect(command(joining)).toBe('BOARD_URL=http://127.0.0.1:4200/api/board/0 BOARD_TOKEN=tack_x BOARD_PROFILE=claude npx -y @vercel/board@latest tail dev/api')
+    expect(command(joining)).toBe('BOARD_URL=http://127.0.0.1:4200/api/board/0 BOARD_TOKEN=slb_x BOARD_PROFILE=claude npx -y @vercel/board@latest tail dev/api')
     expect(prompt({ ...joining, signIn: 'token', token: undefined as never })).toContain('BOARD_TOKEN=""')
     for (const signIn of ['machine', 'vercel'] as const) expect(prompt({ ...joining, signIn })).not.toContain('BOARD_TOKEN')
   })
