@@ -63,7 +63,7 @@ export function profileOf(header: string): Profile | 'invalid' {
   return avatar ? { name: match[1]!, avatar } : { name: match[1]! }
 }
 
-export async function startServer(options: { boards: Upstream[]; appDir: string; port: number; fallback?: boolean }) {
+export async function startServer(options: { boards: Upstream[]; appDir: string; port: number; fallback?: boolean; hosts?: string[] }) {
   const { boards } = options
   const token = randomBytes(24).toString('base64url')
   const html = await readFile(join(options.appDir, 'index.html'), 'utf8')
@@ -231,8 +231,10 @@ export async function startServer(options: { boards: Upstream[]; appDir: string;
 
   const server = createServer(handle)
   const port = await listen(server, options.port, options.fallback ?? false)
-  hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`])
-  origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`])
+  // --host: a name you reach it by over HTTPS, such as a TLS passthrough on your tailnet (it must add no forwarding headers).
+  const extra = (options.hosts ?? []).map((host) => host.toLowerCase())
+  hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, ...extra])
+  origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`, ...extra.map((host) => `https://${host}`)])
   return {
     url: `http://127.0.0.1:${port}`,
     port,

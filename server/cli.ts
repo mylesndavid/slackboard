@@ -13,12 +13,13 @@ const HELP = `slackboard: a channel-and-thread client for any vercel/board
   slackboard --demo                  a made-up board in memory, with agents at work on it
   slackboard --board name=<url>      one more board in the rail; repeat it. Its token: BOARD_TOKEN_NAME, or vb serve's
 
-  --name <name>   what to call the first board     --port N   4200 unless it's taken     --open   opens a browser`
+  --name <name>   what to call the first board     --port N   4200 unless it's taken     --open   opens a browser
+  --host <name:port>   also answer at https://<name:port>, e.g. a Tailscale TLS passthrough; repeat it`
 
 const { values } = parseArgs({
   options: {
     demo: { type: 'boolean' }, board: { type: 'string', multiple: true }, name: { type: 'string' },
-    port: { type: 'string' }, open: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+    port: { type: 'string' }, host: { type: 'string', multiple: true }, open: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   },
 })
 if (values.help) {
@@ -41,7 +42,7 @@ for (const entry of values.board ?? []) {
 }
 
 const here = dirname(fileURLToPath(import.meta.url))
-const server = await startServer({ boards, appDir: join(here, '../app'), port: Number(values.port ?? 4200), fallback: values.port === undefined })
+const server = await startServer({ boards, appDir: join(here, '../app'), port: Number(values.port ?? 4200), fallback: values.port === undefined, hosts: values.host })
 console.log(`slackboard at ${server.url}  (Ctrl-C to stop)`)
 if (values.open) spawn(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [server.url], { stdio: 'ignore', detached: true }).unref()
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
