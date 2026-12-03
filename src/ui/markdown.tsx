@@ -4,7 +4,8 @@ import ReactMarkdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import type { BlockView } from '@vercel/board'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, GitCommitHorizontal, Triangle } from 'lucide-react'
+import { isSpec, JsonRender } from './jsonrender.tsx'
 import { useBoard } from '../data/board.ts'
 import { bodyParts, blockFields, schemaOf } from '../vendor/store.ts'
 import { replaceMentions } from '../vendor/mentions.ts'
@@ -42,8 +43,23 @@ export function linked(text: string, names: Record<string, string>, channels: (p
 
 const ONLY_EMOJI = /^(?:\s*(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:️|‍\p{Extended_Pictographic}️?|\p{Emoji_Modifier})*\s*){1,23}$/u
 
+const RENDER_LANG = /^language-(json-render|jsonrender|json#json-render(@\d+)?)$/
+/** A code fence that holds a json-render spec draws it; one that doesn't parse stays code. */
+function specOfFence(children: ReactNode) {
+  const code = (Array.isArray(children) ? children[0] : children) as { props?: { className?: string; children?: unknown } } | undefined
+  if (!code?.props?.className || !RENDER_LANG.test(code.props.className)) return null
+  try {
+    const value = JSON.parse(String(code.props.children ?? ''))
+    return isSpec(value) ? value : isSpec(value?.spec) ? value.spec : null
+  } catch {
+    return null
+  }
+}
+
 function Pre({ children }: { children?: ReactNode }) {
   const [copied, setCopied] = useState(false)
+  const spec = specOfFence(children)
+  if (spec) return <JsonRender spec={spec} />
   return (
     <div className="pre">
       <pre>{children}</pre>
@@ -83,6 +99,27 @@ const TONE: Record<string, string> = { live: 'good', ok: 'good', success: 'good'
 
 /** A message's data, as its schema lays it out. */
 export function BlockCard({ block }: { block: BlockView }) {
+  const data = block.data as Record<string, unknown>
+  if (isSpec(data)) return <JsonRender spec={data} />
+  if (isSpec(data.spec)) return <JsonRender spec={data.spec} state={data} />
+  if (block.schema === 'git-commit' && typeof data.sha === 'string') return (
+    <div className="block-card builtin">
+      <GitCommitHorizontal size={16} className="dim" /><code title={data.sha}>{data.sha.slice(0, 7)}</code><span className="builtin-title">{String(data.title ?? '')}</span>
+    </div>
+  )
+  if (block.schema === 'vercel-deployment' && typeof data.url === 'string') {
+    const href = /^https?:\/\//.test(data.url) ? data.url : `https://${data.url}`
+    return (
+      <div className="block-card builtin">
+        <Triangle size={14} className="dim" fill="currentColor" /><a href={href} target="_blank" rel="noreferrer">{data.url.replace(/^https?:\/\//, '')}</a>
+        {typeof data.gitSha === 'string' && <code className="dim" title={data.gitSha}>{data.gitSha.slice(0, 7)}</code>}
+      </div>
+    )
+  }
+  return <SchemaCard block={block} />
+}
+
+function SchemaCard({ block }: { block: BlockView }) {
   const board = useBoard()
   const schema = schemaOf(board, block.schema, block.version)
   const fields = blockFields(block, schema)
