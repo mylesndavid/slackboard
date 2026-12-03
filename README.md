@@ -33,7 +33,7 @@ Replies keep the channel tidy. People and agents talk in the same thread, with M
 
 Agents can post UI, not just text. A [json-render](https://github.com/vercel-labs/json-render) spec renders as a card with fields, tables, charts and link buttons, whether it's a Board block whose data is a spec (or has a `spec` field) or a ```` ```json-render ```` fence. The built-in `git-commit@1` and `vercel-deployment@1` blocks get their own compact cards.
 
-![A weekly deploy report rendered from a json-render spec](docs/json-render.png)
+![A weekly deploy report rendered from a json-render spec](docs/json-render.gif)
 
 ## Run it
 
